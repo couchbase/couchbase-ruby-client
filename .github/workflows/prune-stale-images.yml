@@ -5,6 +5,10 @@ on:
     - cron: '37 4 * * *'
   workflow_dispatch:
 
+# The cleanup action is not safe to run twice at once against one package.
+concurrency:
+  group: ${{ github.workflow }}
+
 jobs:
   prune:
     runs-on: ubuntu-latest
@@ -13,14 +17,17 @@ jobs:
       packages: write
 
     steps:
+      # Builds push an image index whose platform image and attestation are untagged children. The
+      # action deletes those children only together with their index, so pruning untagged images
+      # never breaks an image that a kept tag still points at.
       - name: Prune old temporary FIT performer images
-        uses: vlaurin/action-ghcr-prune@0cf7d39f88546edd31965acba78cdcb0be14d641 # v0.6.0
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           token: ${{ github.token }}
-          organization: ${{ github.repository_owner }}
-          container: ruby-fit-performer
-          keep-younger-than: 7 # days
-          prune-untagged: true
-          prune-tags-regexes: |
-            ^refs-
-            ^sha-
+          owner: ${{ github.repository_owner }}
+          package: ruby-fit-performer
+          older-than: 7 days
+          use-regex: true
+          delete-tags: ^(refs|sha)-.*$
+          delete-untagged: true
+          validate: true
