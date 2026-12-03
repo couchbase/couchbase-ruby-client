@@ -45,6 +45,14 @@ ridk exec pacman --sync --noconfirm --needed patch "$PREFIX-cmake" "$PREFIX-go" 
 
 `$PREFIX-ccache` is optional and speeds up rebuilds.
 
+On x64, MSYS2's gcc 16.2.0-7 and later builds an extension that crashes on its first connection:
+it emits aligned SSE moves, and one object is not aligned for them. Until that is fixed, the CI
+build installs the 16.2.0-6 packages, and the same works locally:
+
+```powershell
+ridk exec ruby bin/windows-toolchain-pin.rb gcc-16.2.0-6
+```
+
 ## Build
 
 Clone with the submodules, which carry the C++ core:
