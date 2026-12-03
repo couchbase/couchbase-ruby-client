@@ -160,6 +160,7 @@ end
 cmake_flags << "-DCMAKE_C_COMPILER=#{cc}" if cc
 cmake_flags << "-DCMAKE_CXX_COMPILER=#{cxx}" if cxx
 cmake_flags << "-DCMAKE_AR=#{ar}" if ar
+cmake_flags.concat(ENV["CB_CMAKE_FLAGS"].split) if ENV["CB_CMAKE_FLAGS"]
 
 project_path = File.expand_path(File.join(__dir__))
 

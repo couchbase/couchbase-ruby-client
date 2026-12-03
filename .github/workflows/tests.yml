@@ -1232,6 +1232,10 @@ jobs:
           - '3.3'
           - '3.4'
           - '4.0'
+        # Experiment: only Ruby 3.2 keeps the gcc 16.2.0-6 pin; the others reproduce the crash.
+        include:
+          - ruby: '3.2'
+            toolchain: gcc-16.2.0-6
     steps:
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
         timeout-minutes: 10
@@ -1252,7 +1256,7 @@ jobs:
           sparse-checkout: bin
       - name: Install gcc 16.2.0-6
         timeout-minutes: 10
-        run: ridk exec ruby src/bin/windows-toolchain-pin.rb gcc-16.2.0-6
+        run: ridk exec ruby src/bin/windows-toolchain-pin.rb ${{ matrix.toolchain }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: couchbase-${{ needs.source.outputs.gem_version }}
@@ -1265,6 +1269,8 @@ jobs:
           CB_STATIC_BORINGSSL: 1
           CB_STATIC_STDLIB: 1
           CB_REMOVE_EXT_DIRECTORY: 1
+          # Experiment: DWARF, so addr2line maps a crash offset to a line. -g leaves the code unchanged.
+          CB_CMAKE_FLAGS: -DCMAKE_C_FLAGS=-g -DCMAKE_CXX_FLAGS=-g
         run: |
           gem compile --prune "couchbase-$($env:GEM_VERSION).gem"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
