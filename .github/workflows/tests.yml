@@ -590,7 +590,7 @@ jobs:
 
   build_macos_arm64:
     needs: source
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -621,6 +621,8 @@ jobs:
           CB_STATIC_BORINGSSL: 1
           CB_STATIC_STDLIB: 1
           CB_REMOVE_EXT_DIRECTORY: 1
+          # The gem runs on macOS 14 too; CMake takes its default deployment target from this.
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
           gem compile --prune "couchbase-${GEM_VERSION}.gem"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -634,7 +636,7 @@ jobs:
     needs:
       - source
       - build_macos_arm64
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -838,7 +840,7 @@ jobs:
     needs:
       - source
       - repackage_macos_arm64
-    runs-on: macos-14
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
