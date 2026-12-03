@@ -24,8 +24,21 @@ Rake::TestTask.new(:test) do |t|
   t.test_files = FileList["test/**/*_test.rb"]
 end
 
+desc "Apply ext/patches/*.diff to the C++ core in ext/couchbase"
+task :patch_cxx_core do
+  core_dir = File.join(__dir__, "ext", "couchbase")
+  Dir.glob(File.join(__dir__, "ext", "patches", "*.diff")).each do |patch|
+    # A patch that reverses cleanly is already applied, so the task can run on every build.
+    if system("git", "-C", core_dir, "apply", "--reverse", "--check", patch, err: File::NULL)
+      puts "-- #{File.basename(patch)} is already applied"
+    else
+      sh "git", "-C", core_dir, "apply", patch
+    end
+  end
+end
+
 desc "Compile binary extension"
-task :compile do
+task :compile => :patch_cxx_core do
   require 'tempfile'
   Dir.chdir(Dir.tmpdir) do # rubocop:disable ThreadSafety/DirChdir
     sh "ruby '#{File.join(__dir__, 'ext', 'extconf.rb')}'"
@@ -265,7 +278,7 @@ task :cache_cxx_dependencies do
 end
 
 desc "Build the package"
-task :build => [:cache_cxx_dependencies, :render_git_revision]
+task :build => [:patch_cxx_core, :cache_cxx_dependencies, :render_git_revision]
 
 RuboCop::RakeTask.new
 

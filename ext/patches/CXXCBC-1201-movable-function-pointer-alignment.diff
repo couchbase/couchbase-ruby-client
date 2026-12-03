@@ -1,0 +1,110 @@
+diff --git a/core/utils/movable_function.hxx b/core/utils/movable_function.hxx
+index 9cc38ccd58..8ae2f898f6 100644
+--- a/core/utils/movable_function.hxx
++++ b/core/utils/movable_function.hxx
+@@ -124,6 +124,14 @@
+   // bytes), so the small-buffer optimization does not silently regress to more heap allocations.
+   static constexpr std::size_t buffer_size = (6 * sizeof(void*) > 48) ? (6 * sizeof(void*)) : 48;
+ 
++  // Pointer alignment covers the handlers stored inline (pointers, shared_ptr, time points). The
++  // buffer must not be aligned beyond that. asio's headers set #pragma pack(push, 8) on MinGW, so
++  // its handler storage places a captured movable_function at an 8-byte offset, while code compiled
++  // outside the pragma assumes the type's own alignment: with alignof(std::max_align_t), 16 on GCC
++  // and Clang x86-64, aligned SSE stores to the buffer fault. Targets aligned beyond it use the
++  // heap.
++  static constexpr std::size_t buffer_align = alignof(void*);
++
+   struct vtable {
+     R (*invoke)(void* self, Args&&... args);
+     void (*move)(void* dst, void* src) noexcept; // move-construct dst from src, then destroy src
+@@ -131,9 +139,8 @@
+   };
+ 
+   template<typename F>
+-  static constexpr bool fits_inline_v =
+-    sizeof(F) <= buffer_size && alignof(F) <= alignof(std::max_align_t) &&
+-    std::is_nothrow_move_constructible_v<F>;
++  static constexpr bool fits_inline_v = sizeof(F) <= buffer_size && alignof(F) <= buffer_align &&
++                                        std::is_nothrow_move_constructible_v<F>;
+ 
+   template<typename F>
+   static auto inline_vtable() -> const vtable&
+@@ -195,7 +202,7 @@
+   // Zero-initialized so the object has no uninitialized members; the bytes are always overwritten
+   // by emplace()/move_from() before vtable_ is set and are only ever read back through vtable_
+   // (null while the buffer holds no target), so the initialization is defensive, not relied upon.
+-  alignas(std::max_align_t) unsigned char buffer_[buffer_size]{};
++  alignas(buffer_align) unsigned char buffer_[buffer_size]{};
+   const vtable* vtable_{ nullptr };
+ 
+ // MSVC emits C4702 (unreachable code) during a late optimization pass, not during parsing, so a
+diff --git a/test/unit/core/movable_function.cxx b/test/unit/core/movable_function.cxx
+index 995b41ac42..763ee2b487 100644
+--- a/test/unit/core/movable_function.cxx
++++ b/test/unit/core/movable_function.cxx
+@@ -269,6 +269,36 @@
+ #pragma warning(pop)
+ #endif
+ 
++// Aligned to max_align_t, which on the usual targets is stricter than pointer alignment, so it fits
++// the inline buffer by size but not by alignment.
++#if defined(_MSC_VER)
++#pragma warning(push)
++#pragma warning(disable : 4324)
++#endif
++struct alignas(std::max_align_t) max_aligned_functor : heap_counted {
++  int value{ 0 };
++
++  explicit max_aligned_functor(int v)
++    : value(v)
++  {
++  }
++  max_aligned_functor(const max_aligned_functor&) = default;
++  max_aligned_functor(max_aligned_functor&&) noexcept = default;
++  auto operator=(const max_aligned_functor&) -> max_aligned_functor& = delete;
++  auto operator=(max_aligned_functor&&) -> max_aligned_functor& = delete;
++  auto operator()() const -> int
++  {
++    return value;
++  }
++};
++#if defined(_MSC_VER)
++#pragma warning(pop)
++#endif
++
++// A buffer aligned beyond a pointer makes asio handlers that capture a movable_function
++// over-aligned; asio packs them to 8 bytes on MinGW, and aligned SSE stores to the buffer fault.
++static_assert(alignof(movable_function<void()>) == alignof(void*));
++
+ // A callable whose copy constructor throws but whose move is noexcept. Assigned as an lvalue it is
+ // copied into the target, so emplace() throws mid-assignment -- the case that distinguishes the
+ // basic from the strong exception guarantee.
+@@ -613,6 +643,20 @@
+ }
+ 
+ void
++a_max_aligned_functor_is_routed_to_the_heap([[maybe_unused]] context& ctx)
++{
++  heap_counted::reset();
++  movable_function<int()> f = max_aligned_functor{ 11 };
++  if constexpr (alignof(std::max_align_t) > alignof(void*)) {
++    assert_eq(heap_counted::allocations, 1, "the buffer is only pointer-aligned");
++  } else {
++    assert_eq(
++      heap_counted::allocations, 0, "max_align_t is pointer-aligned here, so it fits inline");
++  }
++  assert_eq(f(), 11, "the held target answers");
++}
++
++void
+ an_assignment_whose_target_throws_preserves_the_current_one([[maybe_unused]] context& ctx)
+ {
+   // Strong exception guarantee: if constructing the new target throws (here, a throwing copy of an
+@@ -660,6 +704,7 @@
+       { CASE(moving_an_inline_held_target_transfers_ownership_exactly_once), {}, timeout::instant },
+       { CASE(a_small_functor_whose_move_can_throw_is_routed_to_the_heap), {}, timeout::instant },
+       { CASE(an_over_aligned_functor_is_routed_to_the_heap), {}, timeout::instant },
++      { CASE(a_max_aligned_functor_is_routed_to_the_heap), {}, timeout::instant },
+       { CASE(an_assignment_whose_target_throws_preserves_the_current_one), {}, timeout::instant },
+     },
+   };
