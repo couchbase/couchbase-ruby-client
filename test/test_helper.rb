@@ -38,6 +38,9 @@ rescue LoadError
   warn("running tests without coverage")
 end
 
+# The Windows test jobs set this so that a crash leaves a dump (bin/windows-crash-dumps.rb).
+require_relative "../bin/windows_crash_dumps_hook" if ENV["CB_WINDOWS_CRASH_DUMPS"]
+
 require "rubygems/version"
 
 require_relative 'utils/consistency_helper'

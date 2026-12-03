@@ -25,6 +25,10 @@ gem "grpc", "< 1.85" if Gem::Platform.local.then { |p| p.cpu == "x64" && p.os ==
 
 gem "rake"
 
+# bin/windows_crash_dumps_hook.rb runs in the test process. From Ruby 4.0 fiddle is a bundled gem,
+# which Bundler loads only when the Gemfile names it. 1.1.8 is the one Ruby 4.0 bundles, so nothing compiles.
+gem "fiddle", "= 1.1.8" if Gem.win_platform? && Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("4.0")
+
 group :fit_performer, :development do
   gem "grpc-tools", "~> 1.59"
   gem 'opentelemetry-exporter-otlp', '~> 0.31.1'
