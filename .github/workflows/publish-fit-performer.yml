@@ -39,10 +39,21 @@ jobs:
       packages: write
 
     steps:
-      - uses: couchbaselabs/sdk-docker-build-action@9ebcad6d35c4390a79e768eafd5eef2cfacc82a4 # v1
+      - id: build
+        uses: couchbaselabs/sdk-docker-build-action@9ebcad6d35c4390a79e768eafd5eef2cfacc82a4 # v1
         with:
           sdk: ruby
           ref: ${{ inputs.ref }}
           dockerfile: ./fit-performer/Dockerfile
         env:
           DOCKER_BUILD_SUMMARY: false
+
+      # Adds the version the performer reports as a second tag on the pushed digest. Only a branch
+      # push: its checkout is this workflow's own commit, so the script is the one the image ran,
+      # and the tag cannot move to a dispatched rebuild that carries only a prunable tag.
+      - name: Tag the image with the SDK version
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')
+        env:
+          PINNED_IMAGE: ${{ steps.build.outputs.pinned-image }}
+        # The runner image's Ruby; the script needs only the standard library, git and docker.
+        run: ruby bin/fit-performer-version.rb tag "${PINNED_IMAGE}"

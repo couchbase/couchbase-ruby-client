@@ -57,6 +57,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # The runner image's Ruby; the script needs only the standard library and gh.
         run: ruby bin/check-action-pins.rb
+      - name: Check the FIT performer version derivation
+        run: ruby bin/fit-performer-version.rb selftest
 
   zizmor:
     runs-on: ubuntu-24.04

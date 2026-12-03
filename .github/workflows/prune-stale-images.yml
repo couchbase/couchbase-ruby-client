@@ -28,6 +28,11 @@ jobs:
           package: ruby-fit-performer
           older-than: 7 days
           use-regex: true
-          delete-tags: ^(refs|sha)-.*$
+          # Temporary tags: refs-*, sha-*, and a snapshot's SDK version tag
+          # (<version>.snapshot.<commits>.g<hash>, from bin/fit-performer-version.rb).
+          delete-tags: ^((refs|sha)-.*|[0-9][0-9A-Za-z.]*\.snapshot\.[0-9]+\.g[0-9a-f]+)$
+          # Any other tag protects its whole image, so a snapshot's version tag expires only once
+          # the branch tag has moved to a newer build and the older-than window has passed.
+          exclude-tags: ^(?!sha256:|((refs|sha)-.*|[0-9][0-9A-Za-z.]*\.snapshot\.[0-9]+\.g[0-9a-f]+)$).*$
           delete-untagged: true
           validate: true
