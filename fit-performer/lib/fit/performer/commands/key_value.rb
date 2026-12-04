@@ -49,13 +49,13 @@ module FIT
           :exists, :touch, :binary, :mutate_in, :get_any_replica, :get_all_replicas
         ].freeze
 
-        def self.build_command(raw_kv_cmd, kv_cmd_type, cluster, executed_cmd_count, cmd_kwargs)
-          return build_binary_command(raw_kv_cmd, cluster, executed_cmd_count, cmd_kwargs) if kv_cmd_type == :binary
+        def self.build_command(raw_kv_cmd, kv_cmd_type, cluster, global_counters, cmd_kwargs)
+          return build_binary_command(raw_kv_cmd, cluster, global_counters, cmd_kwargs) if kv_cmd_type == :binary
 
           cmd_kwargs[:collection] = get_collection(raw_kv_cmd, cluster)
           cmd_kwargs[:raw_options] = raw_kv_cmd.options if raw_kv_cmd.has_options?
 
-          cmd_kwargs[:doc_id] = get_doc_id(raw_kv_cmd.location, executed_cmd_count) if kv_cmd_type != :range_scan
+          cmd_kwargs[:doc_id] = get_doc_id(raw_kv_cmd.location, global_counters) if kv_cmd_type != :range_scan
 
           case kv_cmd_type
           when :insert
@@ -128,12 +128,12 @@ module FIT
           end
         end
 
-        def self.build_binary_command(raw_cmd, cluster, executed_cmd_count, cmd_kwargs)
+        def self.build_binary_command(raw_cmd, cluster, global_counters, cmd_kwargs)
           binary_cmd_type = raw_cmd.command
           raw_binary_cmd = raw_cmd.public_send(binary_cmd_type)
 
           cmd_kwargs[:binary_collection] = get_collection(raw_binary_cmd, cluster).binary
-          cmd_kwargs[:doc_id] = get_doc_id(raw_binary_cmd.location, executed_cmd_count)
+          cmd_kwargs[:doc_id] = get_doc_id(raw_binary_cmd.location, global_counters)
           cmd_kwargs[:raw_options] = raw_binary_cmd.options if raw_binary_cmd.has_options?
 
           case binary_cmd_type
@@ -152,7 +152,7 @@ module FIT
           end
         end
 
-        def self.get_doc_id(raw_doc_location, executed_cmd_count)
+        def self.get_doc_id(raw_doc_location, global_counters)
           location_type = raw_doc_location.location
           case location_type
           when :specific
@@ -173,7 +173,9 @@ module FIT
                 raise PerformerError, "Random distribution `#{distribution}` not supported for random pool selection strategy"
               end
             when :counter
-              preface + (executed_cmd_count % pool_size).to_s
+              # Every user of the same counter_id shares this counter, so together they pick each index once per pass.
+              counter = raw_doc_location.pool.counter.counter
+              preface + ((global_counters.get_counter(counter.counter_id, counter.global.count).increment - 1) % pool_size).to_s
             else
               raise PerformerError, "Pool selection strategy `#{selection_strategy}` not supported"
             end

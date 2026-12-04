@@ -31,13 +31,13 @@ module FIT
           executed_cmd_count = 0
           while @bounds.can_execute?
             raw_cmd = @raw_workload.command[executed_cmd_count % @command_count]
-            execute_command(raw_cmd, executed_cmd_count, results)
+            execute_command(raw_cmd, results)
             executed_cmd_count += 1
           end
         end
 
-        def execute_command(raw_command, executed_cmd_count, results)
-          command = Commands.build_command(raw_command, @connection, @span_owner, executed_cmd_count)
+        def execute_command(raw_command, results)
+          command = Commands.build_command(raw_command, @connection, @span_owner, @global_counters)
           result = command.execute_command
 
           if result.is_a?(Enumerator)

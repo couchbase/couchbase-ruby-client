@@ -28,7 +28,7 @@ require_relative 'commands/misc/update_authenticator_command'
 module FIT
   module Performer
     module Commands
-      def self.build_command(raw_command, connection, span_owner, executed_cmd_count)
+      def self.build_command(raw_command, connection, span_owner, global_counters)
         cluster = connection.cluster
         cmd_type = raw_command.command
         kv_cmd_types = [:insert, :get, :remove, :replace, :upsert, :range_scan]
@@ -113,14 +113,14 @@ module FIT
             Commands::QueryIndexManager.build_collection_level_command(collection_cmd.query_index_manager, collection, cmd_kwargs)
           when *Commands::KeyValue::SUPPORTED_COMMANDS
             kv_cmd = collection_cmd.public_send(collection_cmd_type)
-            Commands::KeyValue.build_command(kv_cmd, collection_cmd_type, cluster, executed_cmd_count, cmd_kwargs)
+            Commands::KeyValue.build_command(kv_cmd, collection_cmd_type, cluster, global_counters, cmd_kwargs)
           else
             raise PerformerError, "Collection-level command `#{collection_cmd_type}` not implemented"
           end
 
         elsif kv_cmd_types.include?(cmd_type)
           raw_kv_cmd = raw_command.public_send(cmd_type)
-          Commands::KeyValue.build_command(raw_kv_cmd, cmd_type, cluster, executed_cmd_count, cmd_kwargs)
+          Commands::KeyValue.build_command(raw_kv_cmd, cmd_type, cluster, global_counters, cmd_kwargs)
 
         else
           raise PerformerError, "Command type `#{cmd_type}` not recognised"
