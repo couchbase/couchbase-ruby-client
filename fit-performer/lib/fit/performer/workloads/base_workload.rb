@@ -29,6 +29,7 @@ module FIT
           @stream_owner = stream_owner
           @span_owner = span_owner
           @command_count = @raw_workload.command.size
+          @global_counters = global_counters
           @bounds = Bounds.create_bounds(@raw_workload, global_counters)
         end
 
@@ -38,7 +39,7 @@ module FIT
 
         private
 
-        def execute_command(_raw_command, _executed_cmd_count, _results)
+        def execute_command(_raw_command, _results)
           raise '`execute_command` method must be implemented'
         end
       end
