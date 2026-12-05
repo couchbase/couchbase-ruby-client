@@ -32,7 +32,7 @@ module Couchbase
         logdev = @logger.instance_variable_get(:@logdev)
         return unless logdev
 
-        severity = map_spdlog_level(level)
+        severity = self.class.map_spdlog_level(level)
         return unless severity
 
         progname = "cxxcbc##{thread_id}"
