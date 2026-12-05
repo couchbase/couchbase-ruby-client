@@ -378,9 +378,6 @@ module Couchbase
       skip("#{name}: Server does not support the not_locked KV status") unless env.server_version.trinity?
       skip("#{name}: The mock server does not support the not_locked KV status") if use_caves?
 
-      # TODO: Remove protostellar skip once it's added
-      skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support DocumentNotLocked yet") if env.protostellar?
-
       doc_id = uniq_id(:foo)
       document = {"value" => 42}
       @collection.upsert(doc_id, document)
