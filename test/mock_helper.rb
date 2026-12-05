@@ -24,7 +24,7 @@ require "socket"
 class Caves
   attr_accessor :verbose
 
-  VERSION = "v0.0.1-81"
+  VERSION = "v0.0.1-104"
   FORK = "couchbaselabs"
 
   def download_mock(url = caves_url)
@@ -187,7 +187,7 @@ class Caves
   end
 
   def caves_dir
-    @caves_dir ||= ENV.fetch("CB_CAVES_DIR", nil) || File.join(Dir.tmpdir, "cb-gocaves")
+    @caves_dir ||= ENV.fetch("CB_CAVES_DIR", nil) || File.join(Dir.tmpdir, "cb-gocaves", VERSION)
   end
 
   def logs_dir
