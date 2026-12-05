@@ -656,6 +656,18 @@ module Couchbase
       assert_equal 15, @collection.get(doc_id).content["foo"]
     end
 
+    def test_counter_overflow
+      doc_id = uniq_id(:foo)
+
+      @collection.upsert(doc_id, {"foo" => 1})
+
+      assert_raises(Couchbase::Error::ValueInvalid) do
+        @collection.mutate_in(doc_id, [
+                                MutateInSpec.increment("foo", (2**63) - 1),
+                              ])
+      end
+    end
+
     def test_counter_minus
       doc_id = uniq_id(:foo)
 

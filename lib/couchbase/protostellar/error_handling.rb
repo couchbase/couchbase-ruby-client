@@ -146,13 +146,15 @@ module Couchbase
             when "LOCKED"
               Retry::Orchestrator.maybe_retry(request, Retry::Reason::KV_LOCKED,
                                               Couchbase::Error::DocumentLocked.new(message, request.error_context))
+            when "NOT_LOCKED"
+              RequestBehaviour.fail(Couchbase::Error::DocumentNotLocked.new(message, request.error_context))
             when "DOC_TOO_DEEP"
               RequestBehaviour.fail(Couchbase::Error::PathTooDeep.new(message, request.error_context))
             when "DOC_NOT_JSON"
               RequestBehaviour.fail(Couchbase::Error::DocumentNotJson.new(message, request.error_context))
             when "PATH_MISMATCH"
               RequestBehaviour.fail(Couchbase::Error::PathMismatch.new(message, request.error_context))
-            when "WOULD_INVALIDATE_JSON"
+            when "WOULD_INVALIDATE_JSON", "VALUE_OUT_OF_RANGE"
               RequestBehaviour.fail(Couchbase::Error::ValueInvalid.new(message, request.error_context))
             when "PATH_VALUE_OUT_OF_RANGE"
               RequestBehaviour.fail(Couchbase::Error::NumberTooBig.new(message, request.error_context))
