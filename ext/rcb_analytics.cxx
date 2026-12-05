@@ -1206,10 +1206,12 @@ cb_Backend_document_analytics(VALUE self,
     }
     VALUE metrics = rb_hash_new();
     rb_hash_aset(meta, rb_id2sym(rb_intern("metrics")), metrics);
-    rb_hash_aset(
-      metrics, rb_id2sym(rb_intern("elapsed_time")), resp.meta.metrics.elapsed_time.count());
-    rb_hash_aset(
-      metrics, rb_id2sym(rb_intern("execution_time")), resp.meta.metrics.execution_time.count());
+    rb_hash_aset(metrics,
+                 rb_id2sym(rb_intern("elapsed_time")),
+                 LL2NUM(resp.meta.metrics.elapsed_time.count()));
+    rb_hash_aset(metrics,
+                 rb_id2sym(rb_intern("execution_time")),
+                 LL2NUM(resp.meta.metrics.execution_time.count()));
     rb_hash_aset(
       metrics, rb_id2sym(rb_intern("result_count")), ULL2NUM(resp.meta.metrics.result_count));
     rb_hash_aset(
