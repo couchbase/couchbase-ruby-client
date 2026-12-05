@@ -26,11 +26,7 @@ module Couchbase
             res.transcoder = options.transcoder
             res.cas = resp.cas
             res.expiry = extract_expiry_time(resp) if options.respond_to?(:with_expiry) && options.with_expiry
-            res.encoded = if resp.content_uncompressed == "null" && !options.projections.empty?
-                            "{}"
-                          else
-                            resp.content_uncompressed
-                          end
+            res.encoded = resp.content_uncompressed
             res.flags = resp.content_flags
           end
         end
