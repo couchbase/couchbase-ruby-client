@@ -37,7 +37,7 @@ module Couchbase
     OP_LOOKUP_IN_ANY_REPLICA = "lookup_in_any_replica"
     OP_LOOKUP_IN_REPLICA = "lookup_in_replica"
     OP_MUTATE_IN = "mutate_in"
-    OP_SCAN = "scan"
+    OP_SCAN = "range_scan"
     OP_INCREMENT = "increment"
     OP_DECREMENT = "decrement"
     OP_APPEND = "append"
