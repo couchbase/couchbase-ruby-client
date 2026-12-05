@@ -30,6 +30,9 @@ module Couchbase
   module Protostellar
     # @api private
     class Client
+      # Sent with every request; replaced by Cluster#update_authenticator.
+      attr_writer :call_metadata
+
       def initialize(host:, credentials:, channel_args:, call_metadata:, timeouts:)
         @channel = GRPC::Core::Channel.new(host, channel_args, credentials)
         @call_metadata = call_metadata
