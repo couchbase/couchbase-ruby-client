@@ -296,6 +296,35 @@ class LoggerTest < Minitest::Test
     assert_equal 0, events[detached..].count { |kind, _| kind == :log }, "the detached logger still received messages"
   end
 
+  # A fork must not replace the sink installed by set_logger with the built-in logger, in either process, and must
+  # keep the level set with log_level= after set_logger.
+  def test_set_logger_receives_messages_after_fork
+    events = run_with_failing_logger(lambda {}, level: :warn) do |child|
+      Couchbase.log_level = :debug
+      pid = Process.fork do
+        child.mark(:forked_child)
+        child.collection.upsert(uniq_id(:logger), {})
+        child.cluster.disconnect
+        child.mark(:forked_child_done)
+        exit!(0)
+      end
+      status = wait_for_child_or_kill(pid, timeout: FORK_CHILD_TIMEOUT / 3)
+
+      assert_predicate status, :success?, "Forked grandchild failed with #{status}"
+      child.mark(:parent)
+      child.collection.upsert(uniq_id(:logger), {})
+      child.cluster.disconnect
+      child.mark(:next)
+    end
+
+    {forked_child: :forked_child_done, parent: :next}.each do |from, to|
+      assert_includes events, [:mark, to.to_s]
+      range = events.index([:mark, from.to_s])..events.index([:mark, to.to_s])
+
+      assert events[range].any? { |kind, _| kind == :log }, "no message reached the logger in the #{from} after the fork"
+    end
+  end
+
   def test_logger_failing_on_every_message_does_not_block_exit
     events = run_with_failing_logger(lambda {}) do |child|
       child.hook[:each] = lambda { raise Exception, "logger failure" } # rubocop:disable Lint/RaiseException

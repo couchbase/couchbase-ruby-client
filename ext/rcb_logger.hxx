@@ -25,6 +25,8 @@ namespace couchbase::ruby
 void
 install_terminate_handler();
 
+// Creates the core logger: with the sink installed by set_logger if there is one, otherwise the
+// built-in logger configured from the environment.
 void
 init_logger();
 

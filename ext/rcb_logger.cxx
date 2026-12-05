@@ -228,6 +228,18 @@ private:
 using ruby_logger_sink_ptr = std::shared_ptr<ruby_logger_sink<std::mutex>>;
 
 ruby_logger_sink_ptr cb_global_sink{ nullptr };
+// The level of cb_global_sink, so the logger recreated after a fork keeps it.
+core::logger::level cb_global_sink_level{ core::logger::level::off };
+
+void
+create_sink_logger()
+{
+  core::logger::configuration configuration;
+  configuration.console = false;
+  configuration.log_level = cb_global_sink_level;
+  configuration.sink = cb_global_sink;
+  core::logger::create_file_logger(configuration);
+}
 
 VALUE
 cb_Backend_enable_protocol_logger_to_save_network_traffic_to_file(VALUE /* self */, VALUE path)
@@ -243,24 +255,27 @@ VALUE
 cb_Backend_set_log_level(VALUE /* self */, VALUE log_level)
 {
   Check_Type(log_level, T_SYMBOL);
+  core::logger::level level{};
   if (ID type = rb_sym2id(log_level); type == rb_intern("trace")) {
-    core::logger::set_log_levels(core::logger::level::trace);
+    level = core::logger::level::trace;
   } else if (type == rb_intern("debug")) {
-    core::logger::set_log_levels(core::logger::level::debug);
+    level = core::logger::level::debug;
   } else if (type == rb_intern("info")) {
-    core::logger::set_log_levels(core::logger::level::info);
+    level = core::logger::level::info;
   } else if (type == rb_intern("warn")) {
-    core::logger::set_log_levels(core::logger::level::warn);
+    level = core::logger::level::warn;
   } else if (type == rb_intern("error")) {
-    core::logger::set_log_levels(core::logger::level::err);
+    level = core::logger::level::err;
   } else if (type == rb_intern("critical")) {
-    core::logger::set_log_levels(core::logger::level::critical);
+    level = core::logger::level::critical;
   } else if (type == rb_intern("off")) {
-    core::logger::set_log_levels(core::logger::level::off);
+    level = core::logger::level::off;
   } else {
     rb_raise(rb_eArgError, "Unsupported log level type: %+" PRIsVALUE, log_level);
     return Qnil;
   }
+  core::logger::set_log_levels(level);
+  cb_global_sink_level = level;
   return Qnil;
 }
 
@@ -325,13 +340,9 @@ install_logger_sink(VALUE self, VALUE logger, VALUE log_level)
     return;
   }
 
-  auto sink = std::make_shared<ruby_logger_sink<std::mutex>>(logger);
-  core::logger::configuration configuration;
-  configuration.console = false;
-  configuration.log_level = level;
-  configuration.sink = sink;
-  core::logger::create_file_logger(configuration);
-  cb_global_sink = sink;
+  cb_global_sink = std::make_shared<ruby_logger_sink<std::mutex>>(logger);
+  cb_global_sink_level = level;
+  create_sink_logger();
 }
 
 VALUE
@@ -370,6 +381,10 @@ install_terminate_handler()
 void
 init_logger()
 {
+  if (cb_global_sink) {
+    create_sink_logger();
+    return;
+  }
   if (auto env_val = spdlog::details::os::getenv("COUCHBASE_BACKEND_DONT_USE_BUILTIN_LOGGER");
       env_val.empty()) {
     auto default_log_level = core::logger::level::info;
