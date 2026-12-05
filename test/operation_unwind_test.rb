@@ -250,7 +250,6 @@ module Couchbase
     # Runs the block ITERATIONS times and bounds RSS growth by a quarter of a document per
     # iteration.
     def assert_no_leak(&)
-      skip("#{name}: 4 MiB round trips are slow on CAVES; the code under test is server-independent") if use_caves?
       skip("#{name}: RSS is read from /proc/self/statm") unless File.readable?("/proc/self/statm")
       WARMUP_ITERATIONS.times(&)
       GC.start

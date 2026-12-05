@@ -308,8 +308,6 @@ module Couchbase
     end
 
     def test_subdoc_cas_with_durability
-      skip("#{name}: CAVES does not check CAS for subdoc mutation for $document yet") if use_caves?
-
       skip("The server does not support sync replication (#{env.server_version}") unless env.server_version.supports_sync_replication?
 
       doc_id = uniq_id(:foo)
