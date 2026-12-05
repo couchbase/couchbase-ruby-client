@@ -130,6 +130,25 @@ module Couchbase
       end
     end
 
+    def test_range_scan
+      skip("#{name}: CAVES does not support range scan") if use_caves?
+      skip("#{name}: Server does not support range scan (#{env.server_version})") unless env.server_version.supports_range_scan?
+
+      doc_id = uniq_id(:scan)
+      res = @collection.upsert(doc_id, {foo: "bar"})
+      @collection.scan(
+        PrefixScan.new(doc_id),
+        Options::Scan.new(parent_span: @parent_span, mutation_state: MutationState.new(res.mutation_token)),
+      ).to_a
+
+      spans = @tracer.spans("range_scan")
+
+      assert_equal 1, spans.size
+      assert_span env, spans[0], "range_scan", @parent_span
+      assert_equal "range_scan", spans[0].attributes["db.operation.name"]
+      assert_equal "kv", spans[0].attributes["couchbase.service"]
+    end
+
     def test_get_all_replicas
       num_replicas = @cluster.buckets.get_bucket(env.bucket).num_replicas
 
