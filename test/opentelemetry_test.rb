@@ -93,10 +93,14 @@ module Couchbase
       assert_predicate res.cas, :positive?
 
       @parent_span.finish
-      spans = @span_exporter.finished_spans.sort_by(&:start_timestamp)
+      # Looked up by name, as the start timestamps of the Ruby and C++ spans come from different clocks.
+      finished = @span_exporter.finished_spans
+
+      assert_equal %w[dispatch_to_server parent_span request_encoding upsert], finished.map(&:name).sort
+      spans = finished.to_h { |span| [span.name, span] }
 
       assert_otel_span(
-        spans[0],
+        spans["parent_span"],
         "parent_span",
         attributes: {},
         parent_span_id: nil,
@@ -116,10 +120,10 @@ module Couchbase
       end
 
       assert_otel_span(
-        spans[1],
+        spans["upsert"],
         "upsert",
         attributes: expected_attributes,
-        parent_span_id: spans[0].span_id,
+        parent_span_id: spans["parent_span"].span_id,
         status_code: ::OpenTelemetry::Trace::Status::OK,
       )
 
@@ -132,10 +136,10 @@ module Couchbase
       end
 
       assert_otel_span(
-        spans[2],
+        spans["request_encoding"],
         "request_encoding",
         attributes: expected_attributes,
-        parent_span_id: spans[1].span_id,
+        parent_span_id: spans["upsert"].span_id,
       )
 
       expected_attributes = {
@@ -153,10 +157,10 @@ module Couchbase
       end
 
       assert_otel_span(
-        spans[3],
+        spans["dispatch_to_server"],
         "dispatch_to_server",
         attributes: expected_attributes,
-        parent_span_id: spans[1].span_id,
+        parent_span_id: spans["upsert"].span_id,
       )
     end
 
