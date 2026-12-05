@@ -44,4 +44,36 @@ module Couchbase
       end
     end
   end
+
+  class ScopeAnalyticsTest < Minitest::Test
+    class RecordingBackend
+      attr_reader :calls
+
+      def initialize
+        @calls = []
+      end
+
+      def document_analytics(*args)
+        @calls << args
+        {meta: {status: "success", request_id: "r", client_context_id: "c"}, rows: []}
+      end
+    end
+
+    # Scope#analytics_query raised ArgumentError before sending a request, as it passed two arguments to a
+    # backend method that takes three.
+    def test_scope_analytics_query_passes_scope_and_observability_handler
+      backend = RecordingBackend.new
+      scope = Scope.new(backend, "travel-sample", "inventory", Observability::Wrapper.new)
+
+      scope.analytics_query("SELECT 1 AS result")
+
+      assert_equal 1, backend.calls.size
+      statement, options, obs_handler = backend.calls.first
+
+      assert_equal "SELECT 1 AS result", statement
+      assert_equal "travel-sample", options[:bucket_name]
+      assert_equal "inventory", options[:scope_name]
+      refute_nil obs_handler
+    end
+  end
 end
