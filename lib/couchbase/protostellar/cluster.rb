@@ -123,6 +123,31 @@ module Couchbase
         @client.close
       end
 
+      # Updates the authenticator used for this cluster connection
+      #
+      # @param [PasswordAuthenticator] authenticator the new authenticator
+      def update_authenticator(authenticator)
+        case authenticator
+        when Couchbase::PasswordAuthenticator
+          raise ArgumentError, "missing username" unless authenticator.username
+          raise ArgumentError, "missing password" unless authenticator.password
+
+          @client.call_metadata = ConnectOptions.new(
+            username: authenticator.username,
+            password: authenticator.password,
+          ).grpc_call_metadata
+        when Couchbase::CertificateAuthenticator
+          raise Couchbase::Error::FeatureNotAvailable,
+                "The #{Couchbase::Protostellar::NAME} protocol does not support the CertificateAuthenticator"
+        when Couchbase::JWTAuthenticator
+          raise Couchbase::Error::FeatureNotAvailable,
+                "The #{Couchbase::Protostellar::NAME} protocol does not support the JWTAuthenticator"
+        else
+          raise ArgumentError, "argument must be an authenticator"
+        end
+        nil
+      end
+
       def bucket(name)
         Bucket.new(@client, name)
       end
