@@ -160,6 +160,7 @@ end
 
 require "couchbase"
 require "couchbase/protostellar"
+require "English"
 require "json"
 require "securerandom"
 require "tempfile"
@@ -295,6 +296,92 @@ module Couchbase
     end
   end
 
+  # Collects SDK and Ruby log messages of the running test, and what it prints, so a failed test can
+  # report them.
+  # Not installed with COUCHBASE_BACKEND_LOG_PATH, because set_logger replaces the file logger.
+  module TestLogCapture
+    MUTEX = Mutex.new
+    BUFFER = String.new(encoding: Encoding::BINARY)
+    PID = Process.pid
+    STREAMS = [$stdout, $stderr].freeze
+
+    # Stands in for $stdout or $stderr during a test. A forked child writes to the stream it replaces.
+    class Output
+      def initialize(stream)
+        @stream = stream
+      end
+
+      def write(*messages)
+        return @stream.write(*messages) unless Process.pid == PID
+
+        TestLogCapture.write(*messages)
+        messages.sum { |m| m.to_s.bytesize }
+      end
+
+      def <<(message)
+        write(message)
+        self
+      end
+
+      def flush
+        self
+      end
+
+      # Logger treats an object that answers write and close as an IO, anything else as a file name.
+      def close; end
+
+      def tty?
+        false
+      end
+      alias isatty tty?
+    end
+
+    def self.write(*messages)
+      if Process.pid == PID
+        MUTEX.synchronize { messages.each { |m| BUFFER << m.to_s.b } }
+      else
+        # A forked child's buffer is never reported, so it writes info and above to stderr, as the built-in logger does by default.
+        messages.each { |m| $stderr.write(m) unless m.to_s.start_with?("D, ") }
+      end
+    end
+
+    def self.close; end
+
+    def self.take
+      MUTEX.synchronize { BUFFER.slice!(0..).force_encoding(Encoding::UTF_8).scrub }
+    end
+
+    LOGGER = ::Logger.new(self, level: :debug)
+
+    def self.install
+      return unless ENV.fetch("COUCHBASE_BACKEND_LOG_PATH", "").empty?
+
+      Couchbase.set_logger(LOGGER, level: ENV.fetch("TEST_LOG_LEVEL", "trace").to_sym)
+    end
+
+    install
+
+    # Installing the logger again flushes the messages still queued from the previous test's
+    # background threads, so take discards them instead of the next flush attributing them to this test.
+    def before_setup
+      TestLogCapture.install
+      TestLogCapture.take
+      $stdout, $stderr = STREAMS.map { |stream| Output.new(stream) }
+      super
+    end
+
+    # Prepended to TestUtilities, so this runs after its after_teardown. Installing the logger again
+    # flushes the messages queued by clusters the test left open.
+    def after_teardown
+      super
+    ensure
+      $stdout, $stderr = STREAMS
+      TestLogCapture.install
+      log = TestLogCapture.take
+      metadata[:log] = log unless ($ERROR_INFO.nil? && failures.all?(Minitest::Skip)) || log.empty?
+    end
+  end
+
   module TestUtilities
     def env
       @env ||= begin
@@ -424,6 +511,8 @@ module Couchbase
       end
     end
   end
+
+  TestUtilities.prepend(TestLogCapture)
 end
 
 unless ENV['RM_INFO']
@@ -467,13 +556,23 @@ unless ENV['RM_INFO']
       print(format(" (%.2fs)", test.time)) unless test.time.nil?
       puts
       record_print_failures_if_any(test) unless @suppress_inline_failure_output
+      return unless (log = test.metadata[:log])
+
+      puts "--- Log of #{test.klass}##{test.name} ---", log, "--- end of log ---"
+    end
+  end
+
+  class LogJUnitReporter < Minitest::Reporters::JUnitReporter
+    def message_for(test)
+      log = test.metadata[:log]
+      log ? "#{super}\nLog:\n#{log}" : super
     end
   end
 
   Minitest::Reporters.use!(
     [
       StartTimeSpecReporter.new(print_failure_summary: true),
-      Minitest::Reporters::JUnitReporter.new(Minitest::Reporters::JUnitReporter::DEFAULT_REPORTS_DIR, true, include_timestamp: true),
+      LogJUnitReporter.new(Minitest::Reporters::JUnitReporter::DEFAULT_REPORTS_DIR, true, include_timestamp: true),
     ],
   )
 end

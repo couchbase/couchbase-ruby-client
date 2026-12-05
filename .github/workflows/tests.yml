@@ -807,8 +807,11 @@ jobs:
         timeout-minutes: 8
         env:
           CB_CAVES_LOGS_DIR: caves-logs
-          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: true
-          COUCHBASE_BACKEND_LOG_PATH: logs/couchbase.log
+          # A re-run with debug logging writes the SDK log of the whole run at trace to logs/. Otherwise
+          # the tests capture it per test and print it for failed tests.
+          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: ${{ runner.debug == '1' && 'true' || '' }}
+          COUCHBASE_BACKEND_LOG_LEVEL: ${{ runner.debug == '1' && 'trace' || '' }}
+          COUCHBASE_BACKEND_LOG_PATH: ${{ runner.debug == '1' && 'logs/couchbase.log' || '' }}
         run: |
           bundle exec rake test
       - name: Upload logs
@@ -888,8 +891,11 @@ jobs:
         timeout-minutes: 8
         env:
           CB_CAVES_LOGS_DIR: caves-logs
-          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: true
-          COUCHBASE_BACKEND_LOG_PATH: logs/couchbase.log
+          # A re-run with debug logging writes the SDK log of the whole run at trace to logs/. Otherwise
+          # the tests capture it per test and print it for failed tests.
+          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: ${{ runner.debug == '1' && 'true' || '' }}
+          COUCHBASE_BACKEND_LOG_LEVEL: ${{ runner.debug == '1' && 'trace' || '' }}
+          COUCHBASE_BACKEND_LOG_PATH: ${{ runner.debug == '1' && 'logs/couchbase.log' || '' }}
         run: |
           bundle exec rake test
       - name: Upload logs
@@ -977,8 +983,11 @@ jobs:
         timeout-minutes: 8
         env:
           CB_CAVES_LOGS_DIR: caves-logs
-          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: true
-          COUCHBASE_BACKEND_LOG_PATH: logs/couchbase.log
+          # A re-run with debug logging writes the SDK log of the whole run at trace to logs/. Otherwise
+          # the tests capture it per test and print it for failed tests.
+          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: ${{ runner.debug == '1' && 'true' || '' }}
+          COUCHBASE_BACKEND_LOG_LEVEL: ${{ runner.debug == '1' && 'trace' || '' }}
+          COUCHBASE_BACKEND_LOG_PATH: ${{ runner.debug == '1' && 'logs/couchbase.log' || '' }}
         run: |
           bundle exec rake test
       - name: Upload logs
@@ -1357,8 +1366,11 @@ jobs:
         env:
           CB_CAVES_LOGS_DIR: caves-logs
           CB_WINDOWS_CRASH_DUMPS: 1
-          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: true
-          COUCHBASE_BACKEND_LOG_PATH: logs/couchbase.log
+          # A re-run with debug logging writes the SDK log of the whole run at trace to logs/. Otherwise
+          # the tests capture it per test and print it for failed tests.
+          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: ${{ runner.debug == '1' && 'true' || '' }}
+          COUCHBASE_BACKEND_LOG_LEVEL: ${{ runner.debug == '1' && 'trace' || '' }}
+          COUCHBASE_BACKEND_LOG_PATH: ${{ runner.debug == '1' && 'logs/couchbase.log' || '' }}
         run: |
           bundle exec rake test
       - name: Print the stacks of crash dumps
@@ -1524,8 +1536,11 @@ jobs:
         env:
           CB_CAVES_LOGS_DIR: caves-logs
           CB_WINDOWS_CRASH_DUMPS: 1
-          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: true
-          COUCHBASE_BACKEND_LOG_PATH: logs/couchbase.log
+          # A re-run with debug logging writes the SDK log of the whole run at trace to logs/. Otherwise
+          # the tests capture it per test and print it for failed tests.
+          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: ${{ runner.debug == '1' && 'true' || '' }}
+          COUCHBASE_BACKEND_LOG_LEVEL: ${{ runner.debug == '1' && 'trace' || '' }}
+          COUCHBASE_BACKEND_LOG_PATH: ${{ runner.debug == '1' && 'logs/couchbase.log' || '' }}
         run: |
           bundle exec rake test
       - name: Print the stacks of crash dumps
@@ -1599,8 +1614,11 @@ jobs:
         timeout-minutes: 8
         env:
           CB_CAVES_LOGS_DIR: caves-logs
-          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: true
-          COUCHBASE_BACKEND_LOG_PATH: logs/couchbase.log
+          # A re-run with debug logging writes the SDK log of the whole run at trace to logs/. Otherwise
+          # the tests capture it per test and print it for failed tests.
+          COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR: ${{ runner.debug == '1' && 'true' || '' }}
+          COUCHBASE_BACKEND_LOG_LEVEL: ${{ runner.debug == '1' && 'trace' || '' }}
+          COUCHBASE_BACKEND_LOG_PATH: ${{ runner.debug == '1' && 'logs/couchbase.log' || '' }}
           COVERAGE_NAME: mock
         run: |
           bundle exec rake test

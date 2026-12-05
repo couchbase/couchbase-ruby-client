@@ -24,7 +24,7 @@ module Couchbase
     include TestUtilities
 
     def setup
-      ActiveSupport::Cache::Store.logger = Logger.new($stderr)
+      ActiveSupport::Cache::Store.logger = Couchbase.logger || Logger.new($stderr)
       @cache = ActiveSupport::Cache.lookup_store(:couchbase_store, {
         connection_string: env.connection_string,
         username: env.username,
