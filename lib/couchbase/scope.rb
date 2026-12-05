@@ -108,7 +108,7 @@ module Couchbase
       @observability.record_operation(Observability::OP_ANALYTICS_QUERY, options.parent_span, self, :analytics) do |obs_handler|
         obs_handler.add_query_statement(statement, options)
 
-        resp = @backend.document_analytics(statement, options.to_backend(scope_name: @name, bucket_name: @bucket_name))
+        resp = @backend.document_analytics(statement, options.to_backend(scope_name: @name, bucket_name: @bucket_name), obs_handler)
 
         Cluster::AnalyticsResult.new do |res|
           res.transcoder = options.transcoder
