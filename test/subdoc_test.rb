@@ -1188,8 +1188,6 @@ module Couchbase
     end
 
     def test_expiration
-      skip("#{name}: CAVES does not support XATTR expiration yet") if use_caves?
-
       doc_id = uniq_id(:foo)
 
       @collection.upsert(doc_id, {"hello" => "world"})
