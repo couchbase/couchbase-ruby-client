@@ -34,10 +34,12 @@ module Couchbase
     end
 
     class AnalyticsMetrics
-      # @return [Integer] duration in milliseconds
+      # @return [Integer] The total time taken for the request (in nanoseconds), that is the time from when the request
+      #   was received until the results were returned.
       attr_accessor :elapsed_time
 
-      # @return [Integer] duration in milliseconds
+      # @return [Integer] The time taken for the execution of the request (in nanoseconds), that is the time from when
+      #   analytics execution started until the results were returned.
       attr_accessor :execution_time
 
       # @return [Integer]
