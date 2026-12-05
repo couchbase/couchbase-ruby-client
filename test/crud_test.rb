@@ -869,7 +869,11 @@ module Couchbase
       options.project("this_field_does_not_exist")
       res = @collection.get(doc_id, options)
 
-      assert_empty(res.content)
+      if env.protostellar?
+        assert_nil(res.content)
+      else
+        assert_empty(res.content)
+      end
 
       options = Options::Get.new
       options.project("this_field_does_not_exist", "age", "attributes.hair")
