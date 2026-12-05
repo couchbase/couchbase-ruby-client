@@ -154,7 +154,6 @@ module Couchbase
 
     def test_search_request_backend_encoding
       skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support search index management yet") if env.protostellar?
-      skip("#{name}: CAVES does not support search service yet") if use_caves?
 
       vec1 = [-0.00810323283, 0.0727998167, 0.0211895034, -0.0254271757]
       vec2 = [-0.005610323283, 0.023427998167, 0.0132511895034, 0.03466271757]
@@ -212,7 +211,6 @@ module Couchbase
 
     def test_search_request_invalid_argument
       skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support search index management yet") if env.protostellar?
-      skip("#{name}: CAVES does not support search service yet") if use_caves?
 
       vec1 = [-0.00810323283, 0.0727998167, 0.0211895034, -0.0254271757]
       vec2 = [-0.005610323283, 0.023427998167, 0.0132511895034, 0.03466271757]
@@ -238,7 +236,6 @@ module Couchbase
 
     def test_vector_query_empty
       skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support search index management yet") if env.protostellar?
-      skip("#{name}: CAVES does not support search service yet") if use_caves?
 
       vector_query = VectorQuery.new("foo", [])
 
@@ -247,7 +244,6 @@ module Couchbase
 
     def test_base64_vector_query_empty
       skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support search index management yet") if env.protostellar?
-      skip("#{name}: CAVES does not support search service yet") if use_caves?
 
       vector_query = VectorQuery.new("foo", "")
 
@@ -256,7 +252,6 @@ module Couchbase
 
     def test_vector_query_nil
       skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support search index management yet") if env.protostellar?
-      skip("#{name}: CAVES does not support search service yet") if use_caves?
 
       vector_query = VectorQuery.new("foo", nil)
 
@@ -265,7 +260,6 @@ module Couchbase
 
     def test_vector_query_invalid_candidate_number
       skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support search index management yet") if env.protostellar?
-      skip("#{name}: CAVES does not support search service yet") if use_caves?
 
       vector_query = VectorQuery.new("foo", [-1.1, 1.2]) do |q|
         q.num_candidates = 0
@@ -278,7 +272,6 @@ module Couchbase
 
     def test_vector_search_empty_vector_query_array
       skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support search index management yet") if env.protostellar?
-      skip("#{name}: CAVES does not support search service yet") if use_caves?
 
       vector_search = VectorSearch.new([])
 
@@ -289,7 +282,6 @@ module Couchbase
 
     def test_vector_search_query_defaults_to_match_none
       skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support search index management yet") if env.protostellar?
-      skip("#{name}: CAVES does not support search service yet") if use_caves?
 
       vector_search = VectorSearch.new(VectorQuery.new("foo", [-1.1, 1.2]))
       enc_query, = SearchRequest.new(vector_search).to_backend
@@ -299,7 +291,6 @@ module Couchbase
 
     def test_vector_search_query_base64
       skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support search index management yet") if env.protostellar?
-      skip("#{name}: CAVES does not support search service yet") if use_caves?
 
       base64_query = "aOeYBEXJ4kI="
       enc_vector_query = VectorQuery.new("foo", base64_query).to_h
