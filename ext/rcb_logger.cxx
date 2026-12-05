@@ -230,6 +230,8 @@ using ruby_logger_sink_ptr = std::shared_ptr<ruby_logger_sink<std::mutex>>;
 ruby_logger_sink_ptr cb_global_sink{ nullptr };
 // The level of cb_global_sink, so the logger recreated after a fork keeps it.
 core::logger::level cb_global_sink_level{ core::logger::level::off };
+// Set by set_logger(nil), so the logger recreated after a fork stays off.
+bool cb_logger_detached{ false };
 
 void
 create_sink_logger()
@@ -319,7 +321,8 @@ install_logger_sink(VALUE self, VALUE logger, VALUE log_level)
 {
   cb_global_sink.reset();
   rb_iv_set(self, "@__logger_shim", logger);
-  if (NIL_P(logger)) {
+  cb_logger_detached = NIL_P(logger);
+  if (cb_logger_detached) {
     return;
   }
   core::logger::level level{ core::logger::level::off };
@@ -383,6 +386,9 @@ init_logger()
 {
   if (cb_global_sink) {
     create_sink_logger();
+    return;
+  }
+  if (cb_logger_detached) {
     return;
   }
   if (auto env_val = spdlog::details::os::getenv("COUCHBASE_BACKEND_DONT_USE_BUILTIN_LOGGER");

@@ -16,11 +16,43 @@
 
 require_relative "test_helper"
 
+require "open3"
+
 module Couchbase
   class ForkHooksTest < Minitest::Test
     def setup
       skip("Forking not supported on Windows") if Gem.win_platform?
       skip("Forking not supported") unless Process.respond_to?(:fork)
+    end
+
+    # Catches a fork that turns the built-in logger back on after set_logger(nil), in the child or the parent. The
+    # script runs in its own process, as set_logger(nil) detaches the logger of the whole process.
+    def test_fork_keeps_the_logger_off_after_set_logger_nil
+      script = <<~RUBY
+        require "couchbase"
+
+        def log_something
+          Couchbase::Cluster.connect("couchbase://127.0.0.1:1?bootstrap_timeout=1000", "Administrator", "password")
+        rescue Couchbase::Error::CouchbaseError
+          nil
+        end
+
+        Couchbase.set_logger(nil)
+        _, child = Process.wait2(Process.fork { log_something; exit!(0) })
+        abort("child failed: \#{child.inspect}") unless child.success?
+        log_something
+      RUBY
+      env = {
+        "COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR" => nil,
+        "COUCHBASE_BACKEND_DONT_USE_BUILTIN_LOGGER" => nil,
+        "COUCHBASE_BACKEND_LOG_PATH" => nil,
+        "COUCHBASE_BACKEND_LOG_LEVEL" => nil,
+      }
+      lib = File.expand_path("../lib", __dir__)
+      _, stderr, status = Open3.capture3(env, RbConfig.ruby, "-I", lib, "-e", script)
+
+      assert_predicate status, :success?, stderr
+      assert_empty stderr.lines.grep(/\A\[\d{4}-\d\d-\d\d /), "the extension logged after set_logger(nil)"
     end
 
     # Catches a child notified as the parent, which restarts the I/O it inherited and reads from the
