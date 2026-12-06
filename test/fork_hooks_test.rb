@@ -20,6 +20,8 @@ require "open3"
 
 module Couchbase
   class ForkHooksTest < Minitest::Test
+    include TestUtilities
+
     def setup
       skip("Forking not supported on Windows") if Gem.win_platform?
       skip("Forking not supported") unless Process.respond_to?(:fork)
@@ -104,6 +106,41 @@ module Couchbase
 
       assert_equal "prepare,child", child_events
       assert_equal [:prepare, :parent], events
+    end
+
+    # Catches the fork deadlock of CXXCBC-1215: the logger callback in :prepare runs GC, which closes abandoned
+    # clusters while their I/O is stopped. The script runs in its own process, as a deadlocked fork cannot be unwound.
+    def test_fork_completes_when_gc_in_prepare_closes_a_cluster
+      skip("Cannot use gRPC before and after fork (unless GRPC_ENABLE_FORK_SUPPORT is set)") if env.protostellar?
+
+      script = <<~RUBY
+        require "couchbase"
+        require "logger"
+
+        logger = Logger.new($stderr)
+        gc_on_log = false
+        logger.define_singleton_method(:format_message) do |*args|
+          GC.start(full_mark: true, immediate_sweep: true) if gc_on_log
+          gc_on_log = false
+          super(*args)
+        end
+        Couchbase.set_logger(logger, level: :trace)
+
+        connstr, username, password, bucket = ARGV
+        keep = Couchbase::Cluster.connect(connstr, username, password)
+        keep.bucket(bucket).default_collection.upsert("gc-in-prepare", {})
+        4.times { Couchbase::Cluster.connect(connstr, username, password) }
+
+        gc_on_log = true
+        _, child = Process.wait2(Process.fork { exit!(0) })
+        abort("child failed: \#{child.inspect}") unless child.success?
+        keep.disconnect
+      RUBY
+      lib = File.expand_path("../lib", __dir__)
+      pid = Process.spawn(RbConfig.ruby, "-I", lib, "-e", script, env.connection_string, env.username, env.password, env.bucket,
+                          err: File::NULL)
+
+      assert_predicate wait_for_child_or_kill(pid), :success?
     end
 
     private
