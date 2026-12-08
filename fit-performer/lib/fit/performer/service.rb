@@ -82,6 +82,7 @@ module FIT
         :PROTOSTELLAR,
         :SDK_SEARCH_CUSTOM_SCRIPT_QUERIES,
         :SDK_HTTP_400_INVALID_ARGUMENT,
+        :SDK_SUBDOC_INCREASED_MAX_PATHS,
       ].freeze
 
       # We don't currently support transactions. However, the driver calls transactions_factory_create during the
