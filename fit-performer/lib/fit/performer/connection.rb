@@ -185,10 +185,9 @@ module FIT
               orphan_config = observability_config.orphan_response
               cluster_options.update(
                 {
+                  enable_orphan_reporting: orphan_config.has_enabled? ? orphan_config.enabled : nil,
                   orphaned_emit_interval: get_duration(orphan_config, :emit_interval_millis),
-                  oprhaned_sample_size: orphan_config.has_sample_size? ? orphan_config.sample_size : nil,
-                  # TODO(RCBC-539): We don't currently have an option for disabling orphan reporting. Once this ticket
-                  # is done, add the option here.
+                  orphaned_sample_size: orphan_config.has_sample_size? ? orphan_config.sample_size : nil,
                 },
               )
             end

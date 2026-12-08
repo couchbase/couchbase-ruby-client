@@ -54,4 +54,39 @@ class OptionsTest < Minitest::Test
       assert_equal({"key" => "1"}, options.to_backend[:raw_parameters], klass.name)
     end
   end
+
+  def test_cluster_orphan_reporting_options
+    defaults = Couchbase::Options::Cluster.new.to_backend
+
+    assert_nil defaults[:enable_orphan_reporting]
+    assert_nil defaults[:orphaned_emit_interval]
+    assert_nil defaults[:orphaned_sample_size]
+
+    opts = Couchbase::Options::Cluster.new(
+      enable_orphan_reporting: false,
+      orphaned_emit_interval: 2_500,
+      orphaned_sample_size: 16,
+    )
+
+    assert_same false, opts.enable_orphan_reporting
+    assert_equal 2_500, opts.orphaned_emit_interval
+    assert_equal 16, opts.orphaned_sample_size
+
+    backend = opts.to_backend
+
+    assert_same false, backend[:enable_orphan_reporting]
+    assert_equal 2_500, backend[:orphaned_emit_interval]
+    assert_equal 16, backend[:orphaned_sample_size]
+
+    block_opts = Couchbase::Options::Cluster.new do |o|
+      o.enable_orphan_reporting = true
+      o.orphaned_emit_interval = 5_000
+      o.orphaned_sample_size = 32
+    end
+    block_backend = block_opts.to_backend
+
+    assert_same true, block_backend[:enable_orphan_reporting]
+    assert_equal 5_000, block_backend[:orphaned_emit_interval]
+    assert_equal 32, block_backend[:orphaned_sample_size]
+  end
 end
