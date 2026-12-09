@@ -1,0 +1,309 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+#  Copyright 2026-Present Couchbase, Inc.
+#
+#  Licensed under the Apache License, Version 2.0 (the "License");
+#  you may not use this file except in compliance with the License.
+#  You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+#  Unless required by applicable law or agreed to in writing, software
+#  distributed under the License is distributed on an "AS IS" BASIS,
+#  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  See the License for the specific language governing permissions and
+#  limitations under the License.
+
+# Installs Ubuntu packages on a CI runner without letting a slow mirror stall the job.
+#
+#   bin/install-packages [--llvm VERSION] PACKAGE...
+#   bin/install-packages --self-test
+#
+# apt has a connect and an idle timeout but no lower bound on transfer rate, so a slow mirror
+# holds `apt-get install` until the step times out. curl fetches every deb instead. A transfer
+# below CB_APT_MIN_SPEED bytes/s for CB_APT_SPEED_WINDOW seconds is abandoned and retried from
+# the next mirror in UBUNTU_MIRRORS, or from the same URL for a deb outside them, up to
+# CB_APT_ATTEMPTS times. A mirror that fails moves to the back of the order for the remaining
+# debs. Each deb must match the SHA256 from the signed index; apt-get then installs with
+# --no-download.
+#
+# --llvm VERSION adds the apt.llvm.org toolchain source for VERSION first.
+
+require "digest"
+require "English"
+require "fileutils"
+require "shellwords"
+require "tmpdir"
+
+def min_speed = Integer(ENV.fetch("CB_APT_MIN_SPEED", 256 * 1024))
+def speed_window = Integer(ENV.fetch("CB_APT_SPEED_WINDOW", 15))
+def attempts = Integer(ENV.fetch("CB_APT_ATTEMPTS", 8))
+
+# Seconds for one `apt-get update`, which runs up to UPDATE_ATTEMPTS times.
+UPDATE_DEADLINE = 180
+UPDATE_ATTEMPTS = 3
+APT_OPTIONS = %w[-o DPkg::Lock::Timeout=120 -o Acquire::Retries=5 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20].freeze
+# Ubuntu archive mirrors with the same pool/ layout, so a deb has the same path on each; the
+# SHA256 check rejects different bytes. They are tried after the mirrors of any apt mirror list the
+# sources use, which on a runner start with its own. security.ubuntu.com carries only the -security
+# pocket, so for any other deb it returns 404 and curl fails at once.
+UBUNTU_MIRRORS = %w[
+  http://azure.archive.ubuntu.com/ubuntu
+  http://archive.ubuntu.com/ubuntu
+  http://us.archive.ubuntu.com/ubuntu
+  https://mirrors.edge.kernel.org/ubuntu
+  https://mirror.math.princeton.edu/pub/ubuntu
+  https://mirrors.mit.edu/ubuntu
+  http://security.ubuntu.com/ubuntu
+].freeze
+LLVM_KEYRING = "/etc/apt/keyrings/llvm-snapshot.gpg"
+# A source using apt's mirror method, as the runner image's do, lists a deb as
+# mirror+file:LIST/pool/..., its path under each mirror in LIST.
+MIRROR_LIST = /\Amirror\+file:(\/.+?)(\/pool\/.+)\z/
+
+Deb = Struct.new(:url, :file, :bytes, :sha256)
+
+# One unbuffered stream, inherited by every child, keeps stderr in order and inside its log group.
+$stdout.sync = true
+$stderr.reopen($stdout)
+
+# Prints a command as `set -x` would before it runs.
+def trace(cmd)
+  puts "+ #{Shellwords.join(cmd)}"
+end
+
+def run(*cmd)
+  trace(cmd)
+  system(*cmd)
+end
+
+# Prints TITLE, and on GitHub Actions folds whatever the block prints into a group under it.
+# Groups do not nest, so a block must not open another.
+def folded(title)
+  puts ENV["GITHUB_ACTIONS"] ? "::group::#{title}" : title
+  yield
+ensure
+  puts "::endgroup::" if ENV["GITHUB_ACTIONS"]
+end
+
+def run_folded(*cmd)
+  folded(Shellwords.join(cmd)) { system(*cmd) }
+end
+
+# A failed attempt is also a GitHub Actions warning, which stays visible inside a folded group.
+def note_failure(message)
+  puts ENV["GITHUB_ACTIONS"] ? "::warning::#{message}" : message
+end
+
+def codename
+  File.read("/etc/os-release")[/^VERSION_CODENAME=(\S+)/, 1] or abort("no VERSION_CODENAME in /etc/os-release")
+end
+
+# Parses `apt-get install --print-uris` output, which has one line per deb:
+#   'URL' FILE SIZE SHA256:HEX
+def parse_uris(text)
+  text.each_line.map(&:chomp).reject(&:empty?).map do |line|
+    m = line.match(/\A'(\S+)' (\S+) (\d+) SHA256:(\h{64})\z/) or abort("unexpected --print-uris line: #{line}")
+    Deb.new(m[1], m[2], Integer(m[3]), m[4])
+  end
+end
+
+# The mirrors in an apt mirror list: one URL per line, with optional tab-separated metadata.
+def read_mirror_list(path)
+  File.readlines(path).filter_map { |l| l.split.first }.grep(/\Ahttps?:\/\//).map { |u| u.chomp("/") }
+end
+
+def valid?(path, deb)
+  File.size?(path) == deb.bytes && Digest::SHA256.file(path).hexdigest == deb.sha256
+end
+
+# The URLs to try in turn: the deb's path on every mirror, in ORDER. A URL outside ORDER, such as
+# apt.llvm.org, is retried as it is.
+def candidates(url, order)
+  return order.map { |m| m + Regexp.last_match(2) } if url =~ MIRROR_LIST
+
+  base = order.find { |m| url.start_with?("#{m}/") } or return [url]
+  path = url.delete_prefix(base)
+  order.map { |m| m + path }
+end
+
+def download(deb, dir, urls, order)
+  dest = File.join(dir, deb.file)
+  part = "#{dest}.part"
+  attempts.times do |attempt|
+    url = urls[attempt % urls.size]
+    started = Time.now
+    ok = run("curl", "-fsSL", "--connect-timeout", "10", "--speed-limit", min_speed.to_s,
+             "--speed-time", speed_window.to_s, "-o", part, url)
+    if ok && valid?(part, deb)
+      File.rename(part, dest)
+      return true
+    end
+    reason = ok ? "size or SHA256 mismatch" : "curl exit #{$CHILD_STATUS.exitstatus}"
+    note_failure format("%<file>s: attempt %<n>d/%<total>d from %<url>s failed after %<secs>.0fs: %<reason>s",
+                        file: deb.file, n: attempt + 1, total: attempts, url: url, secs: Time.now - started,
+                        reason: reason)
+    failed = order.find { |m| url.start_with?("#{m}/") }
+    order.push(order.delete(failed)) if failed
+    sleep([2**attempt, 15].min) if attempt + 1 < attempts
+  end
+  abort("#{deb.file}: no mirror delivered it at #{min_speed} bytes/s or more in #{attempts} attempts")
+end
+
+def apt_update
+  UPDATE_ATTEMPTS.times do |attempt|
+    return true if run_folded("sudo", "timeout", "--kill-after=10", UPDATE_DEADLINE.to_s, "apt-get", "update", "-y",
+                              *APT_OPTIONS)
+
+    warn "apt-get update: attempt #{attempt + 1}/#{UPDATE_ATTEMPTS} failed (#{$CHILD_STATUS.exitstatus})"
+    sleep(10) if attempt + 1 < UPDATE_ATTEMPTS
+  end
+  abort("apt-get update failed #{UPDATE_ATTEMPTS} times")
+end
+
+def add_llvm_repository(version)
+  key_cmd = %w[curl -fsSL --retry 5 --connect-timeout 10 --max-time 60
+               https://apt.llvm.org/llvm-snapshot.gpg.key]
+  trace(key_cmd)
+  key = IO.popen(key_cmd, &:read)
+  abort("could not fetch the apt.llvm.org key") unless $CHILD_STATUS.success?
+  gpg_cmd = ["sudo", "gpg", "--batch", "--yes", "--dearmor", "--output", LLVM_KEYRING]
+  trace(gpg_cmd)
+  IO.popen(gpg_cmd, "w") { |io| io.write(key) }
+  abort("gpg --dearmor failed") unless $CHILD_STATUS.success?
+  line = "deb [signed-by=#{LLVM_KEYRING}] https://apt.llvm.org/#{codename}/ " \
+         "llvm-toolchain-#{codename}-#{version} main\n"
+  tee_cmd = %w[sudo tee /etc/apt/sources.list.d/llvm-toolchain.list]
+  puts "+ echo #{Shellwords.escape(line.chomp)} | #{Shellwords.join(tee_cmd)}"
+  IO.popen(tee_cmd, "w", out: File::NULL) { |io| io.write(line) }
+  abort("could not write the apt.llvm.org source") unless $CHILD_STATUS.success?
+end
+
+def on_path?(tool)
+  ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).any? { |dir| File.executable?(File.join(dir, tool)) }
+end
+
+# The runner image ships curl and gpg. Where either is missing it is installed through apt itself,
+# without the speed floor, since nothing else can fetch the debs.
+def install_tools(llvm)
+  missing = (llvm ? %w[curl gpg] : %w[curl]).reject { |tool| on_path?(tool) }
+  return if missing.empty?
+
+  apt_update
+  run_folded("sudo", "apt-get", "install", "-y", *APT_OPTIONS, *missing, "ca-certificates") or
+    abort("could not install #{missing.join(' ')} (#{$CHILD_STATUS.exitstatus})")
+end
+
+def install(packages, llvm)
+  install_tools(llvm)
+  folded("add the apt.llvm.org source for LLVM #{llvm}") { add_llvm_repository(llvm) } if llvm
+  apt_update
+
+  dir = Dir.mktmpdir("apt-archives")
+  begin
+    FileUtils.mkdir_p(File.join(dir, "partial"))
+    debs = folded("fetch the debs") do
+      list_cmd = ["sudo", "apt-get", "install", "-y", "-qq", "--print-uris", "-o", "Acquire::ForceHash=SHA256",
+                  *packages]
+      trace(list_cmd)
+      listing = IO.popen(list_cmd, &:read)
+      abort("apt-get install --print-uris failed") unless $CHILD_STATUS.success?
+      parse_uris(listing).tap do |list|
+        lists = list.filter_map { |deb| deb.url[MIRROR_LIST, 1] }.uniq
+        order = (lists.flat_map { |l| read_mirror_list(l) } + UBUNTU_MIRRORS).uniq
+        list.each { |deb| download(deb, dir, candidates(deb.url, order), order) }
+      end
+    end
+    puts "fetched #{debs.size} debs"
+    run_folded("sudo", "apt-get", "install", "-y", "--no-download", *APT_OPTIONS, "-o", "Dir::Cache::Archives=#{dir}", *packages) or
+      abort("apt-get install failed (#{$CHILD_STATUS.exitstatus})")
+  ensure
+    # apt-get runs under sudo and may chown partial/ to _apt (0700), which an unprivileged user cannot remove.
+    system("sudo", "rm", "-rf", dir)
+  end
+end
+
+# Serves PAYLOAD on a local port: :slow sends it below min_speed, :corrupt sends the
+# wrong bytes, :good sends it whole. Returns the base URL.
+def fixture_server(mode, payload)
+  server = TCPServer.new("127.0.0.1", 0)
+  Thread.new do # rubocop:disable ThreadSafety/NewThread
+    loop do
+      Thread.new(server.accept) do |c| # rubocop:disable ThreadSafety/NewThread
+        nil until c.gets.to_s.strip.empty?
+        body = mode == :corrupt ? payload.reverse : payload
+        c.write("HTTP/1.1 200 OK\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n")
+        mode == :slow ? body.each_char { |ch| c.write(ch) && sleep(0.5) } : c.write(body)
+      rescue IOError, SystemCallError
+        nil
+      ensure
+        c.close
+      end
+    end
+  end
+  "http://127.0.0.1:#{server.addr[1]}"
+end
+
+def self_test
+  require "socket"
+  ENV["CB_APT_SPEED_WINDOW"] = "2"
+  ENV["CB_APT_ATTEMPTS"] = "3"
+  failures = []
+  check = lambda { |name, cond| failures << name unless cond }
+
+  line = "'http://azure.archive.ubuntu.com/ubuntu/pool/main/g/gdb/gdb_15.1_amd64.deb' gdb_15.1_amd64.deb " \
+         "4083 SHA256:#{'a' * 64}\n"
+  deb = parse_uris(line).first
+  check.call("parse_uris reads url, file, size and digest",
+             deb.to_a == ["http://azure.archive.ubuntu.com/ubuntu/pool/main/g/gdb/gdb_15.1_amd64.deb",
+                          "gdb_15.1_amd64.deb", 4083, "a" * 64])
+  urls = candidates(deb.url, UBUNTU_MIRRORS.dup)
+  check.call("candidates start with the listed URL and cover every mirror once",
+             urls.first == deb.url && urls.size == UBUNTU_MIRRORS.size &&
+             urls.all? { |u| u.end_with?("/pool/main/g/gdb/gdb_15.1_amd64.deb") } && urls.uniq == urls)
+  check.call("a URL outside the mirrors is retried as it is",
+             candidates("https://apt.llvm.org/noble/pool/x.deb", UBUNTU_MIRRORS.dup) == ["https://apt.llvm.org/noble/pool/x.deb"])
+  Dir.mktmpdir do |dir|
+    list = File.join(dir, "apt-mirrors.txt")
+    File.write(list, "http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\n")
+    mirrors = read_mirror_list(list)
+    check.call("read_mirror_list reads the URLs of an apt mirror list",
+               mirrors == %w[http://azure.archive.ubuntu.com/ubuntu https://archive.ubuntu.com/ubuntu])
+    check.call("a mirror+file URL is its pool path on every mirror",
+               candidates("mirror+file:#{list}/pool/main/g/gdb/gdb.deb", mirrors) ==
+               mirrors.map { |m| "#{m}/pool/main/g/gdb/gdb.deb" })
+  end
+
+  payload = "deb payload " * 20
+  fixture = Deb.new("unused", "fixture.deb", payload.bytesize, Digest::SHA256.hexdigest(payload))
+  mirrors = [:slow, :corrupt, :good].map { |mode| fixture_server(mode, payload) }
+  Dir.mktmpdir do |dir|
+    started = Time.now
+    order = mirrors.dup
+    download(fixture, dir, candidates("#{mirrors.first}/f.deb", order), order)
+    check.call("a slow and a corrupt mirror are skipped for the next one", valid?(File.join(dir, "fixture.deb"), fixture))
+    check.call("a slow mirror is abandoned after the speed window", Time.now - started < speed_window + 10)
+    check.call("failed mirrors move to the back of the order", order == [mirrors[2], mirrors[0], mirrors[1]])
+    File.delete(File.join(dir, "fixture.deb"))
+    started = Time.now
+    download(fixture, dir, candidates("#{mirrors.first}/f.deb", order), order)
+    check.call("the next deb starts at the mirror that worked", Time.now - started < 1)
+  end
+
+  failures.each { |f| warn "self-test failed: #{f}" }
+  exit 1 unless failures.empty?
+  puts "self-test passed"
+end
+
+def main(argv)
+  return self_test if argv == ["--self-test"]
+
+  llvm = (i = argv.index("--llvm")) && argv.slice!(i, 2).last
+  if argv.empty? || argv.any? { |a| a.start_with?("-") } || (i && !llvm.to_s.match?(/\A\d+\z/))
+    abort("usage: bin/install-packages [--llvm VERSION] PACKAGE... | --self-test")
+  end
+  install(argv, llvm)
+end
+
+main(ARGV) if $PROGRAM_NAME == __FILE__

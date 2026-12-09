@@ -784,8 +784,7 @@ jobs:
       - name: Install gdb for hung child stack traces
         timeout-minutes: 5
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends gdb
+          ./bin/install-packages gdb
           sudo sysctl -w kernel.yama.ptrace_scope=0
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
         timeout-minutes: 10
@@ -1075,8 +1074,7 @@ jobs:
       - name: Install gdb for hung child stack traces
         timeout-minutes: 5
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends gdb
+          ./bin/install-packages gdb
           sudo sysctl -w kernel.yama.ptrace_scope=0
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
         timeout-minutes: 10
@@ -1185,8 +1183,7 @@ jobs:
       - name: Install gdb for hung child stack traces
         timeout-minutes: 5
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends gdb
+          ./bin/install-packages gdb
           sudo sysctl -w kernel.yama.ptrace_scope=0
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
         timeout-minutes: 10
@@ -1611,8 +1608,7 @@ jobs:
       - name: Install build dependencies
         timeout-minutes: 10
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y --no-install-recommends libssl-dev gdb
+          ./bin/install-packages libssl-dev gdb
           sudo sysctl -w kernel.yama.ptrace_scope=0
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
         timeout-minutes: 10
