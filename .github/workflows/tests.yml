@@ -781,6 +781,12 @@ jobs:
           name: couchbase-opentelemetry-${{ needs.source.outputs.otel_gem_version }}
       - name: Use the installed gem instead of lib/
         run: rm -rf lib
+      - name: Install gdb for hung child stack traces
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends gdb
+          sudo sysctl -w kernel.yama.ptrace_scope=0
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
         timeout-minutes: 10
         with:
@@ -1066,6 +1072,12 @@ jobs:
           name: couchbase-opentelemetry-${{ needs.source.outputs.otel_gem_version }}
       - name: Use the installed gem instead of lib/
         run: rm -rf lib
+      - name: Install gdb for hung child stack traces
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends gdb
+          sudo sysctl -w kernel.yama.ptrace_scope=0
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
         timeout-minutes: 10
         with:
@@ -1170,6 +1182,12 @@ jobs:
           name: couchbase-opentelemetry-${{ needs.source.outputs.otel_gem_version }}
       - name: Use the installed gem instead of lib/
         run: rm -rf lib
+      - name: Install gdb for hung child stack traces
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends gdb
+          sudo sysctl -w kernel.yama.ptrace_scope=0
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
         timeout-minutes: 10
         with:
@@ -1594,7 +1612,8 @@ jobs:
         timeout-minutes: 10
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y libssl-dev
+          sudo apt-get install -y --no-install-recommends libssl-dev gdb
+          sudo sysctl -w kernel.yama.ptrace_scope=0
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
         timeout-minutes: 10
         with:
