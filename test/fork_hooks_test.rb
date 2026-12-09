@@ -143,7 +143,61 @@ module Couchbase
       assert_predicate wait_for_child_or_kill(pid), :success?
     end
 
+    # Catches a Linux test environment where gdb is missing or ptrace is restricted, leaving hung fork
+    # children without native backtraces.
+    def test_thread_stacks_captures_backtrace_on_linux
+      skip("Linux-specific gdb stack capture check") unless RUBY_PLATFORM.include?("linux")
+      skip_unless_linux_gdb_available unless ENV["CI"]
+
+      stacks = with_blocking_forked_child { |pid| ThreadStacks.of(pid) }
+
+      assert_match(/^Thread \d+/, stacks)
+      assert_match(/^#0\s+/, stacks)
+      refute_match(/Operation not permitted|Could not attach/i, stacks)
+    end
+
     private
+
+    def skip_unless_linux_gdb_available
+      skip("gdb is not installed") unless ThreadStacks.installed?("gdb")
+      ptrace_scope = "/proc/sys/kernel/yama/ptrace_scope"
+      return unless File.readable?(ptrace_scope) && File.read(ptrace_scope).strip != "0"
+
+      skip("kernel.yama.ptrace_scope restricts sibling ptrace")
+    end
+
+    def with_blocking_forked_child
+      reader, writer = IO.pipe
+      ready_r, ready_w = IO.pipe
+      pid = Process.fork do
+        writer.close
+        ready_r.close
+        ready_w.write("ready")
+        ready_w.close
+        reader.read
+        exit!(0)
+      end
+      reader.close
+      ready_w.close
+      ready_r.read
+      ready_r.close
+      yield pid
+    ensure
+      writer&.close
+      reap_child(pid) if pid
+    end
+
+    def reap_child(pid)
+      Process.kill("KILL", pid)
+    rescue Errno::ESRCH
+      nil
+    ensure
+      begin
+        Process.waitpid2(pid)
+      rescue Errno::ECHILD
+        nil
+      end
+    end
 
     # Runs the block, which forks, with Backend.notify_fork recording into +events+. Returns the events
     # the child recorded. The child always exits here, whatever the block raised in it.
