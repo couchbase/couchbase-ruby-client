@@ -458,6 +458,21 @@ initialize_cluster_options(const core::utils::connection_string& connstr,
   cluster_options.tracing().tracer(
     std::make_shared<couchbase::core::tracing::wrapper_sdk_tracer>());
 
+  static const auto sym_enable_orphan_reporting = rb_id2sym(rb_intern("enable_orphan_reporting"));
+  if (auto param = options::get_bool(options, sym_enable_orphan_reporting); param) {
+    cluster_options.orphan_reporting().enable(param.value());
+  }
+
+  static const auto sym_orphaned_emit_interval = rb_id2sym(rb_intern("orphaned_emit_interval"));
+  if (auto param = options::get_milliseconds(options, sym_orphaned_emit_interval); param) {
+    cluster_options.orphan_reporting().emit_interval(param.value());
+  }
+
+  static const auto sym_orphaned_sample_size = rb_id2sym(rb_intern("orphaned_sample_size"));
+  if (auto param = options::get_size_t(options, sym_orphaned_sample_size); param) {
+    cluster_options.orphan_reporting().sample_size(param.value());
+  }
+
   cluster_options.metrics().enable(false); // Metrics are handled on the wrapper-side
 
   static const auto sym_app_telemetry = rb_id2sym(rb_intern("application_telemetry"));
