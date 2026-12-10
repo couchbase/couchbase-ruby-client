@@ -188,6 +188,10 @@ module Couchbase
         raise Couchbase::Error::FeatureNotAvailable, "The #{Protostellar::NAME} protocol does not support search index management"
       end
 
+      def conversational_query
+        raise Couchbase::Error::FeatureNotAvailable, "The #{Protostellar::NAME} protocol does not support conversational query"
+      end
+
       private
 
       def initialize(host, options = ConnectOptions.new)

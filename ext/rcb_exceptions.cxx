@@ -19,6 +19,7 @@
 #include <couchbase/error_codes.hxx>
 
 #include <core/error_context/analytics.hxx>
+#include <core/error_context/conversational_query.hxx>
 #include <core/error_context/http.hxx>
 #include <core/error_context/key_value_error_context.hxx>
 #include <core/error_context/query.hxx>
@@ -121,6 +122,7 @@ VALUE eQuotaLimited;
 VALUE eXattrNoAccess;
 VALUE eCannotReviveLivingDocument;
 VALUE eDmlFailure;
+VALUE eConversationalChatCurrentlyUnavailable;
 VALUE eEventingFunctionCompilationFailure;
 VALUE eEventingFunctionDeployed;
 VALUE eEventingFunctionIdentialKeyspace;
@@ -297,6 +299,8 @@ init_exceptions(VALUE mCouchbase)
   eCannotReviveLivingDocument =
     rb_define_class_under(mError, "CannotReviveLivingDocument", eCouchbaseError);
   eDmlFailure = rb_define_class_under(mError, "DmlFailure", eCouchbaseError);
+  eConversationalChatCurrentlyUnavailable =
+    rb_define_class_under(mError, "ConversationalChatCurrentlyUnavailable", eCouchbaseError);
   eEventingFunctionCompilationFailure =
     rb_define_class_under(mError, "EventingFunctionCompilationFailure", eCouchbaseError);
   eEventingFunctionDeployed =
@@ -519,6 +523,9 @@ cb_map_error_code(std::error_code ec, const std::string& message, bool include_e
 
       case errc::query::dml_failure:
         return cb_exc_new(eDmlFailure, what);
+
+      case errc::query::conversational_chat_currently_unavailable:
+        return cb_exc_new(eConversationalChatCurrentlyUnavailable, what);
     }
   } else if (ec.category() == core::impl::search_category()) {
     switch (static_cast<errc::search>(ec.value())) {
@@ -742,11 +749,9 @@ cb_map_error(const core::key_value_error_context& ctx, const std::string& messag
 
 namespace
 {
-[[nodiscard]] VALUE
-cb_map_error(const core::error_context::query& ctx, const std::string& message)
+void
+populate_query_error_context(VALUE error_context, const core::error_context::query& ctx)
 {
-  VALUE exc = cb_map_error_code(ctx.ec, message);
-  VALUE error_context = rb_hash_new();
   std::string error(fmt::format("{}, {}", ctx.ec.value(), ctx.ec.message()));
   rb_hash_aset(error_context, rb_id2sym(rb_intern("error")), cb_str_new(error));
   rb_hash_aset(
@@ -755,6 +760,27 @@ cb_map_error(const core::error_context::query& ctx, const std::string& message)
   if (ctx.parameters) {
     rb_hash_aset(
       error_context, rb_id2sym(rb_intern("parameters")), cb_str_new(ctx.parameters.value()));
+  }
+  if (ctx.first_error_code > 0) {
+    rb_hash_aset(
+      error_context, rb_id2sym(rb_intern("first_error_code")), ULL2NUM(ctx.first_error_code));
+  }
+  if (!ctx.first_error_message.empty()) {
+    rb_hash_aset(error_context,
+                 rb_id2sym(rb_intern("first_error_message")),
+                 cb_str_new(ctx.first_error_message));
+  }
+  if (ctx.first_error_reason_code || !ctx.first_error_reason_message.empty()) {
+    VALUE reason = rb_hash_new();
+    if (ctx.first_error_reason_code) {
+      rb_hash_aset(
+        reason, rb_id2sym(rb_intern("code")), ULL2NUM(ctx.first_error_reason_code.value()));
+    }
+    if (!ctx.first_error_reason_message.empty()) {
+      rb_hash_aset(
+        reason, rb_id2sym(rb_intern("message")), cb_str_new(ctx.first_error_reason_message));
+    }
+    rb_hash_aset(error_context, rb_id2sym(rb_intern("first_error_reason")), reason);
   }
   rb_hash_aset(error_context, rb_id2sym(rb_intern("http_status")), INT2FIX(ctx.http_status));
   rb_hash_aset(error_context, rb_id2sym(rb_intern("http_body")), cb_str_new(ctx.http_body));
@@ -779,6 +805,31 @@ cb_map_error(const core::error_context::query& ctx, const std::string& message)
     rb_hash_aset(error_context,
                  rb_id2sym(rb_intern("last_dispatched_from")),
                  cb_str_new(ctx.last_dispatched_from.value()));
+  }
+}
+
+[[nodiscard]] VALUE
+cb_map_error(const core::error_context::query& ctx, const std::string& message)
+{
+  VALUE exc = cb_map_error_code(ctx.ec, message);
+  VALUE error_context = rb_hash_new();
+  populate_query_error_context(error_context, ctx);
+  rb_iv_set(exc, "@context", error_context);
+  return exc;
+}
+
+[[nodiscard]] VALUE
+cb_map_error(const core::error_context::conversational_query& ctx, const std::string& message)
+{
+  VALUE exc = cb_map_error_code(ctx.base.ec, message);
+  VALUE error_context = rb_hash_new();
+  populate_query_error_context(error_context, ctx.base);
+  rb_hash_aset(error_context, rb_id2sym(rb_intern("operation")), cb_str_new(ctx.operation));
+  if (ctx.chat_id) {
+    rb_hash_aset(error_context, rb_id2sym(rb_intern("chat_id")), cb_str_new(ctx.chat_id.value()));
+  }
+  if (ctx.owner) {
+    rb_hash_aset(error_context, rb_id2sym(rb_intern("owner")), cb_str_new(ctx.owner.value()));
   }
   rb_iv_set(exc, "@context", error_context);
   return exc;
@@ -999,6 +1050,12 @@ cb_throw_error(const core::error_context::analytics& ctx, const std::string& mes
 
 void
 cb_throw_error(const core::error_context::query& ctx, const std::string& message)
+{
+  throw ruby_exception(cb_map_error(ctx, message));
+}
+
+void
+cb_throw_error(const core::error_context::conversational_query& ctx, const std::string& message)
 {
   throw ruby_exception(cb_map_error(ctx, message));
 }

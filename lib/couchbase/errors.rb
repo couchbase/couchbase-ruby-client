@@ -348,6 +348,13 @@ module Couchbase
     class PreparedStatementFailure < CouchbaseError
     end
 
+    # Indicates that a conversational query chat is not currently live on its owning Query node,
+    # or that no resolvable owner is retained for the chat.
+    #
+    # @since 3.10.0
+    class ConversationalChatCurrentlyUnavailable < CouchbaseError
+    end
+
     # Analytics exceptions
 
     # The analytics query failed to compile.

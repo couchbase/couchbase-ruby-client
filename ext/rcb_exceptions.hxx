@@ -33,11 +33,12 @@ class key_value_error_context;
 class subdocument_error_context;
 namespace error_context
 {
-class query;
-class analytics;
-class view;
-class http;
-class search;
+struct conversational_query;
+struct query;
+struct analytics;
+struct view;
+struct http;
+struct search;
 } // namespace error_context
 } // namespace core
 } // namespace couchbase
@@ -95,9 +96,8 @@ cb_exc_new(VALUE exc_type, const std::string& message) -> VALUE;
 cb_exc_new(VALUE exc_type, VALUE message) -> VALUE;
 
 [[nodiscard]] auto
-cb_map_error_code(std::error_code ec,
-                  const std::string& message,
-                  bool include_error_code = true) -> VALUE;
+cb_map_error_code(std::error_code ec, const std::string& message, bool include_error_code = true)
+  -> VALUE;
 
 [[nodiscard]] VALUE
 cb_map_error(const core::key_value_error_context& ctx, const std::string& message);
@@ -116,6 +116,9 @@ cb_throw_error(const core::key_value_error_context& ctx, const std::string& mess
 
 [[noreturn]] void
 cb_throw_error(const core::error_context::query& ctx, const std::string& message);
+
+[[noreturn]] void
+cb_throw_error(const core::error_context::conversational_query& ctx, const std::string& message);
 
 [[noreturn]] void
 cb_throw_error(const core::error_context::analytics& ctx, const std::string& message);

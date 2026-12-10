@@ -21,6 +21,7 @@
 #include "rcb_backend.hxx"
 #include "rcb_buckets.hxx"
 #include "rcb_collections.hxx"
+#include "rcb_conversational_query.hxx"
 #include "rcb_crud.hxx"
 #include "rcb_diagnostics.hxx"
 #include "rcb_exceptions.hxx"
@@ -59,6 +60,7 @@ Init_libcouchbase(void)
   couchbase::ruby::init_views(cBackend);
   couchbase::ruby::init_search(cBackend);
   couchbase::ruby::init_query(cBackend);
+  couchbase::ruby::init_conversational_query(cBackend);
   couchbase::ruby::init_buckets(cBackend);
   couchbase::ruby::init_collections(cBackend);
   couchbase::ruby::init_users(cBackend);
