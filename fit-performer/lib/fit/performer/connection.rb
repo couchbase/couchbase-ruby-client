@@ -29,6 +29,8 @@ module FIT
 
       def initialize(request)
         @logger = Logger.new($stdout)
+        @chats = {}
+        @chats_mutex = Mutex.new
         opts = create_cluster_options(request)
         conn_str = get_connection_string(request)
         @logger.info("Creating connection using connection string `#{conn_str}` (ID = #{request.cluster_connection_id})")
@@ -43,6 +45,18 @@ module FIT
         return if @temp_dir.nil?
 
         FileUtils.remove_entry(@temp_dir)
+      end
+
+      def put_chat(chat_ref, chat)
+        @chats_mutex.synchronize { @chats[chat_ref] = chat }
+      end
+
+      def get_chat(chat_ref)
+        @chats_mutex.synchronize do
+          raise PerformerError, "No chat with chat_ref #{chat_ref}" unless @chats.key?(chat_ref)
+
+          @chats[chat_ref]
+        end
       end
 
       def create_authenticator(proto_auth)
