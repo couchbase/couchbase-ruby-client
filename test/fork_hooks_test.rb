@@ -143,6 +143,32 @@ module Couchbase
       assert_predicate wait_for_child_or_kill(pid), :success?
     end
 
+    # Catches the forked-child exit hang of CXXCBC-1223: a surviving CoreScanResult keeps a
+    # disconnected cluster's cluster_impl alive across Process.fork, so destroying it during normal
+    # child exit hangs on Linux if close() left Asio's resolver work thread running.
+    def test_fork_child_exits_cleanly_with_surviving_scan_result_after_disconnect
+      skip("CAVES does not support range scan") if use_caves?
+      skip("Server does not support range scan (#{env.server_version})") unless env.server_version.supports_range_scan?
+      skip("Cannot use gRPC before and after fork (unless GRPC_ENABLE_FORK_SUPPORT is set)") if env.protostellar?
+
+      cluster = Cluster.connect(env.connection_string, env.username, env.password)
+      collection = cluster.bucket(env.bucket).default_collection
+      # Keep CoreScanResult alive across disconnect and fork so the child inherits its cluster_impl.
+      kept = [collection.scan(SamplingScan.new(1))]
+      kept.first.to_a
+      cluster.disconnect
+
+      pid = Process.fork do
+        # Clear and finalize before normal exit (without exit!) so CoreScanResult destroys the
+        # inherited cluster_impl in the child.
+        kept.clear
+        GC.start(full_mark: true, immediate_sweep: true)
+      end
+
+      assert_predicate wait_for_child_or_kill(pid), :success?
+      refute_empty kept
+    end
+
     # Catches a Linux test environment where gdb is missing or ptrace is restricted, leaving hung fork
     # children without native backtraces.
     def test_thread_stacks_captures_backtrace_on_linux
