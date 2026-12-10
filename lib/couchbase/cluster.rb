@@ -24,6 +24,7 @@ require "couchbase/options"
 
 require "couchbase/search_options"
 require "couchbase/query_options"
+require "couchbase/conversational_query"
 require "couchbase/analytics_options"
 require "couchbase/diagnostics"
 
@@ -282,6 +283,14 @@ module Couchbase
     # @return [Management::SearchIndexManager]
     def search_indexes
       Management::SearchIndexManager.new(@backend, @observability)
+    end
+
+    # Returns an entry point for Conversational Query operations.
+    #
+    # @return [ConversationalQuery]
+    # @since 3.10.0
+    def conversational_query
+      ConversationalQuery.new(@backend, @observability)
     end
 
     # Closes all connections to services and free allocated resources

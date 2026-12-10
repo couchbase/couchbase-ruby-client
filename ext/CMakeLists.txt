@@ -47,6 +47,7 @@ add_library(
   rcb_backend.cxx
   rcb_buckets.cxx
   rcb_collections.cxx
+  rcb_conversational_query.cxx
   rcb_crud.cxx
   rcb_diagnostics.cxx
   rcb_exceptions.cxx
