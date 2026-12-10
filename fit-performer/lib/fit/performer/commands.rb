@@ -19,6 +19,7 @@ require 'google/protobuf/timestamp_pb'
 require_relative 'commands/key_value'
 require_relative 'commands/query_index_manager'
 require_relative 'commands/query'
+require_relative 'commands/conversational_query'
 require_relative 'commands/search_index_manager'
 require_relative 'commands/search'
 require_relative 'commands/collection_manager'
@@ -51,6 +52,8 @@ module FIT
             Commands::QueryIndexManager.build_cluster_level_command(cluster_cmd.query_index_manager, cluster, cmd_kwargs)
           when :query
             Commands::Query.build_cluster_level_command(cluster_cmd.query, cluster, cmd_kwargs)
+          when :conversational_query
+            Commands::ConversationalQuery.build_command(cluster_cmd.conversational_query, connection, cmd_kwargs)
           when :search_index_manager
             Commands::SearchIndexManager.build_cluster_level_command(cluster_cmd.search_index_manager, cluster, cmd_kwargs)
           when :bucket_manager

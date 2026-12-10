@@ -162,6 +162,7 @@ module FIT
           Couchbase::Error::IndexFailure => 202,
           Couchbase::Error::PreparedStatementFailure => 203,
           Couchbase::Error::DmlFailure => 204,
+          Couchbase::Error::ConversationalChatCurrentlyUnavailable => 205,
           Couchbase::Error::CompilationFailure => 301,
           Couchbase::Error::JobQueueFull => 302,
           Couchbase::Error::DatasetNotFound => 303,
