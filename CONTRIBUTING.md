@@ -10,13 +10,12 @@ For more interactive discussions we have `#ruby` channel on our [Discord](https:
 
 ## Reporting Issues
 
-The simplest way to help is to report bugs or request new features.
+The simplest way to help is to report bugs or request new features by opening a
+[GitHub Issue](https://github.com/couchbase/couchbase-ruby-client/issues).
 
-We use Jira for issue tracking: [https://jira.issues.couchbase.com/browse/RCBC](https://jira.issues.couchbase.com/browse/RCBC)
-
-To create an issue, or comment on an existing issue, you'll need to sign up
-for an account. It's quick and painless (or if it's not, click on the
-"Report a problem" link on the signup page or get in touch via the forum).
+Internal engineering work is tracked in [Jira (RCBC)](https://jira.issues.couchbase.com/browse/RCBC),
+which is restricted to Couchbase employees. For community bug reports, feature
+requests, and discussion on existing issues, please use GitHub Issues or the forum.
 
 ## Pull Requests
 
