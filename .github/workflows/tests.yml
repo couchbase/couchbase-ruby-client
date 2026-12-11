@@ -687,6 +687,8 @@ jobs:
     steps:
       - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
         with:
+          # Homebrew builds ccache and its dependencies from source on Intel macOS.
+          install: binary
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.ruby }}
       - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
