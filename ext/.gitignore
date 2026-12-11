@@ -1,6 +1,3 @@
-/.idea/sonarlint/
-/.idea/editor.xml
-/.idea/workspace.xml
 /build*
 /cmake-build-*/
 /cmake-build-report.tar.gz

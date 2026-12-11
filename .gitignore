@@ -6,6 +6,7 @@
 *.so
 *~
 .byebug_history
+.idea/
 /.rakeTasks
 /.ruby-version
 /**/.yardoc
