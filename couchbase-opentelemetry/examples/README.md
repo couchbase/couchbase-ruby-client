@@ -21,7 +21,7 @@ options = Couchbase::Options::Cluster.new(tracer: request_tracer)
 Every SDK operation — upsert, get, query, etc. — creates a child span under the
 `parent_span` supplied at call time (e.g. `Couchbase::Options::Upsert.new(parent_span: cb_parent)`).
 Child spans are annotated with the bucket, scope, collection, and internal timing
-(encode / dispatch / decode).
+(`request_encoding` and `dispatch_to_server`).
 
 **Metrics** (`Couchbase::OpenTelemetry::Meter`)
 
@@ -32,8 +32,8 @@ options = Couchbase::Options::Cluster.new(meter: sdk_meter)
 ```
 
 The SDK records per-operation latency histograms (`db.client.operation.duration`,
-unit `"s"`) and retry/timeout counters, all labelled by bucket, scope, collection,
-and operation type.  A `PeriodicMetricReader` (default interval: 5 s) pushes those
+unit `"s"`), labelled by bucket, scope, collection, service, and operation type.
+A `PeriodicMetricReader` (default interval: 5 s) pushes those
 measurements to the configured OTLP endpoint.
 
 **Histogram bucket calibration** — The OTel SDK's built-in default histogram
