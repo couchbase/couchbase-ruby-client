@@ -2,7 +2,7 @@
 
 ## Installation
 
-The library has been tested with MRI 3.2, 3.3, 3.4 and 4.0. Supported platforms are Linux and MacOS.
+The library has been tested with MRI 3.2, 3.3, 3.4 and 4.0. Supported platforms are Linux, macOS, and Windows.
 
 Add this line to your application's Gemfile:
 
@@ -61,7 +61,7 @@ options = Couchbase::Options::Cluster.new(
 )
 
 # Initialize cluster instance
-cluster = Cluster.connect("couchbase://127.0.0.1", options)
+cluster = Couchbase::Cluster.connect("couchbase://127.0.0.1", options)
 ```
 
 ## License

@@ -18,7 +18,7 @@ Please attach version information to the ticket/post. To obtain this information
 
 ## Installation
 
-The library has been tested with MRI 3.2, 3.3, 3.4 and 4.0. Supported platforms are Linux and MacOS.
+The library has been tested with MRI 3.2, 3.3, 3.4 and 4.0. Supported platforms are Linux, macOS, and Windows.
 
 Add this line to your application's Gemfile:
 
@@ -36,7 +36,7 @@ Or install it yourself as:
 
 For some platforms we precompile binary packages. When, for some reason, binary packages cannot be used, pass
 `--platform=ruby` to the `gem install` command (or check the `specific_platform` and `force_ruby_platform` options of Bundler).
-In latter case, see the [Development](#development) section for build dependencies.
+In the latter case, see the [Development](#development) section for build dependencies.
 
 ## Usage
 
@@ -102,7 +102,7 @@ environment it uses `cmake`. When these tools are installed, the build process i
 
 By default, a mock cluster is used for testing. If you wish to use a real cluster, you can define the
 `TEST_CONNECTION_STRING` environment variable (e.g. `TEST_CONNECTION_STRING=couchbase://localhost`). You might also need to set the values for the `TEST_USERNAME`, `TEST_PASSWORD`, and `TEST_BUCKET`
- environment variables.
+environment variables.
 
 To run the tests:
 
@@ -119,7 +119,7 @@ We use the [RuboCop linter](https://rubocop.org/). To run it:
 To build and install the Ruby gem (where `VERSION` is the current version of the SDK):
 
     $ gem build couchbase.gemspec
-    $ gem install couchbase-VERSION.snapshot.gem
+    $ gem install couchbase-VERSION.gem
 
 ## Generate Documentation
 
@@ -127,9 +127,9 @@ To generate documentation `yard` library is highly recommended.
 
     $ gem install yard
 
-The following steps will generate API reference for selected git tag:
+The following command generates the API reference:
 
-    $ rake doc
+    $ bundle exec rake doc
 
 Now the API reference is accessible using a web browser (where `VERSION` is the current version of the SDK)
 
@@ -137,7 +137,7 @@ Now the API reference is accessible using a web browser (where `VERSION` is the 
 
 ## License
 
-The gem is available as open source under the terms of the [Apache2 License](https://opensource.org/licenses/Apache-2.0).
+The gem is available as open source under the terms of the [Apache 2.0 License](https://opensource.org/licenses/Apache-2.0).
 
     Copyright 2011-Present Couchbase, Inc.
 
