@@ -9,8 +9,9 @@ This repository contains the third generation of the official Couchbase SDK for 
 
 ## Support and Feedback
 
-Issues are tracked on [our JIRA issue tracker](https://jira.issues.couchbase.com/browse/RCBC). If you find an issue, you can report it by [opening an issue on GitHub](https://github.com/couchbase/couchbase-ruby-client/issues). Also, you are
-always welcome on [our forum](https://forums.couchbase.com/c/ruby-sdk) and [Discord](https://discord.com/invite/sQ5qbPZuTh).
+If you find a bug or want to request a feature, please [open an issue on GitHub](https://github.com/couchbase/couchbase-ruby-client/issues).
+Internal engineering issues are tracked in [Jira (RCBC)](https://jira.issues.couchbase.com/browse/RCBC) (Couchbase employees only).
+You are also welcome on [our forum](https://forums.couchbase.com/c/ruby-sdk) and [Discord](https://discord.com/invite/sQ5qbPZuTh).
 
 Please attach version information to the ticket/post. To obtain this information, use the following command:
 
