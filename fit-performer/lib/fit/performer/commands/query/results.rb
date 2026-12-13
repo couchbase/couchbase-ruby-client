@@ -25,7 +25,7 @@ module FIT
               result = yield
               end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
             nanos = ((end_time - start_time) * (10**9)).round
             if return_result

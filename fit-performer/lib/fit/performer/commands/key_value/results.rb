@@ -35,7 +35,7 @@ module FIT
               result = yield
               end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
             nanos = ((end_time - start_time) * (10**9)).round
             if return_result
@@ -51,7 +51,7 @@ module FIT
               result = yield
               end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
             nanos = ((end_time - start_time) * (10**9)).round
             if return_result
@@ -63,9 +63,10 @@ module FIT
 
           def self.as_get_all_replicas_result_stream(initiated:, stream_id:, content_as:)
             begin
+              start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
               results = yield
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
 
             to_get_all_replicas_result_enumerator(
@@ -79,7 +80,7 @@ module FIT
               result = yield
               end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
             nanos = ((end_time - start_time) * (10**9)).round
             if return_result
@@ -95,7 +96,7 @@ module FIT
               result = yield
               end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
             nanos = ((end_time - start_time) * (10**9)).round
             if return_result
@@ -111,7 +112,7 @@ module FIT
               result = yield
               end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
             nanos = ((end_time - start_time) * (10**9)).round
             if return_result
@@ -123,9 +124,10 @@ module FIT
 
           def self.as_scan_result_stream(initiated:, stream_id:, content_as:)
             begin
+              start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
               results = yield
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
 
             to_scan_result_enumerator(
@@ -139,7 +141,7 @@ module FIT
               result = yield
               end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
 
             nanos = ((end_time - start_time) * (10**9)).round
@@ -156,7 +158,7 @@ module FIT
               result = yield
               end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
 
             nanos = ((end_time - start_time) * (10**9)).round
@@ -171,9 +173,10 @@ module FIT
 
           def self.as_lookup_in_all_replicas_result_stream(initiated:, stream_id:, raw_specs:)
             begin
+              start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
               results = yield
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
 
             to_lookup_in_all_replicas_result_enumerator(
@@ -187,7 +190,7 @@ module FIT
               result = yield
               end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
 
             nanos = ((end_time - start_time) * (10**9)).round
