@@ -34,16 +34,9 @@ namespace couchbase::ruby
 namespace
 {
 VALUE
-core_span_to_rb_hash(std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span> core_span)
+core_span_attributes_to_rb_hash(
+  const std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span>& core_span)
 {
-  VALUE res = rb_hash_new();
-
-  static VALUE sym_name = rb_id2sym(rb_intern("name"));
-  static VALUE sym_attributes = rb_id2sym(rb_intern("attributes"));
-  static VALUE sym_start_timestamp = rb_id2sym(rb_intern("start_timestamp"));
-  static VALUE sym_end_timestamp = rb_id2sym(rb_intern("end_timestamp"));
-  static VALUE sym_children = rb_id2sym(rb_intern("children"));
-
   VALUE attributes = rb_hash_new();
 
   for (const auto& [key, value] : core_span->uint_tags()) {
@@ -53,6 +46,26 @@ core_span_to_rb_hash(std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span>
   for (const auto& [key, value] : core_span->string_tags()) {
     rb_hash_aset(attributes, cb_str_new(key), cb_str_new(value));
   }
+
+  for (const auto& [key, value] : core_span->bool_tags()) {
+    rb_hash_aset(attributes, cb_str_new(key), value ? Qtrue : Qfalse);
+  }
+
+  return attributes;
+}
+
+VALUE
+core_span_to_rb_hash(const std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span>& core_span)
+{
+  VALUE res = rb_hash_new();
+
+  static VALUE sym_name = rb_id2sym(rb_intern("name"));
+  static VALUE sym_attributes = rb_id2sym(rb_intern("attributes"));
+  static VALUE sym_start_timestamp = rb_id2sym(rb_intern("start_timestamp"));
+  static VALUE sym_end_timestamp = rb_id2sym(rb_intern("end_timestamp"));
+  static VALUE sym_children = rb_id2sym(rb_intern("children"));
+
+  VALUE attributes = core_span_attributes_to_rb_hash(core_span);
 
   rb_hash_aset(res, sym_name, cb_str_new(core_span->name()));
   rb_hash_aset(res, sym_attributes, attributes);
@@ -67,8 +80,9 @@ core_span_to_rb_hash(std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span>
                         core_span->end_time().time_since_epoch())
                         .count()));
 
-  VALUE children = rb_ary_new_capa(static_cast<long>(core_span->children().size()));
-  for (const auto& child : core_span->children()) {
+  const auto child_spans = core_span->children();
+  VALUE children = rb_ary_new_capa(static_cast<long>(child_spans.size()));
+  for (const auto& child : child_spans) {
     rb_ary_push(children, core_span_to_rb_hash(child));
   }
   rb_hash_aset(res, sym_children, children);
@@ -80,21 +94,32 @@ core_span_to_rb_hash(std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span>
 void
 cb_add_core_spans(VALUE observability_handler,
                   std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span> parent_span,
-                  std::size_t retry_attempts)
+                  std::optional<std::size_t> retry_attempts,
+                  bool include_parent_attributes)
 {
   const auto children = parent_span->children();
   VALUE spans = rb_ary_new_capa(static_cast<long>(children.size()));
 
-  for (const auto& child : parent_span->children()) {
+  for (const auto& child : children) {
     rb_ary_push(spans, core_span_to_rb_hash(child));
   }
 
-  cb_protect([observability_handler, spans, retry_attempts] {
+  VALUE parent_attributes =
+    include_parent_attributes ? core_span_attributes_to_rb_hash(parent_span) : Qnil;
+
+  cb_protect([observability_handler, spans, retry_attempts, parent_attributes] {
+    if (!NIL_P(parent_attributes)) {
+      static ID add_backend_attrs_func = rb_intern("add_attributes_from_backend");
+      rb_funcall(observability_handler, add_backend_attrs_func, 1, parent_attributes);
+    }
+
     static ID add_backend_spans_func = rb_intern("add_spans_from_backend");
     rb_funcall(observability_handler, add_backend_spans_func, 1, spans);
 
-    static ID add_retries_func = rb_intern("add_retries");
-    rb_funcall(observability_handler, add_retries_func, 1, ULONG2NUM(retry_attempts));
+    if (retry_attempts.has_value()) {
+      static ID add_retries_func = rb_intern("add_retries");
+      rb_funcall(observability_handler, add_retries_func, 1, ULONG2NUM(retry_attempts.value()));
+    }
   });
 }
 

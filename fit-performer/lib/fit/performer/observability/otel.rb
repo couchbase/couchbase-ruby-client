@@ -43,9 +43,11 @@ module FIT
 
           span_processor =
             if config.batching
+              # A 1024-vbucket range scan flushes 3000+ spans synchronously when the scan finishes.
               OpenTelemetry::SDK::Trace::Export::BatchSpanProcessor.new(
                 exporter,
                 schedule_delay: config.export_every_millis,
+                max_queue_size: 16_384,
               )
             else
               OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter)

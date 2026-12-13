@@ -350,6 +350,12 @@ module Couchbase
       assert_collected(cluster, scan_result)
     end
 
+    def test_discarded_scan_result_freed_without_iteration
+      _, scan_result = scan_on_new_cluster(iterate: false, &:disconnect)
+
+      assert_collected(scan_result)
+    end
+
     def test_range_scan_same_from_to
       expected_ids = ["#{@shared_prefix}-10"]
       scan_result = @collection.scan(
@@ -406,7 +412,7 @@ module Couchbase
     # Runs on its own thread so that no stale reference is left on the caller's machine stack,
     # which the GC scans conservatively. The scan result stays reachable while the block runs, so
     # it outlives anything the block tears down.
-    def scan_on_new_cluster
+    def scan_on_new_cluster(iterate: true)
       Thread.new do # rubocop:disable ThreadSafety/NewThread
         Thread.current.report_on_exception = false # #value re-raises it
         options = Options::Cluster.new
@@ -417,7 +423,11 @@ module Couchbase
           Options::Scan.new(ids_only: true, mutation_state: @mutation_state),
         )
 
-        refute_nil(scan_result.first)
+        if iterate
+          enumerator = scan_result.each
+
+          refute_nil(enumerator.next)
+        end
         yield cluster if block_given?
         [WeakRef.new(cluster), WeakRef.new(scan_result)]
       end.value

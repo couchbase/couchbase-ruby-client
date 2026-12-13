@@ -703,13 +703,24 @@ module Couchbase
     #   a lot of documents to find the matching documents. For low latency range queries, it is recommended that you use
     #   SQL++ with the necessary indexes.
     def scan(scan_type, options = Options::Scan::DEFAULT)
-      @observability.record_operation(Observability::OP_SCAN, options.parent_span, self, :kv) do |_obs_handler|
-        ScanResults.new(
-          core_scan_result: @backend.document_scan_create(
-            @bucket_name, @scope_name, @name, scan_type.to_backend, options.to_backend
-          ),
-          transcoder: options.transcoder,
+      obs_handler = @observability.start_operation(Observability::OP_SCAN, options.parent_span, self, :kv)
+      transferred = false
+      begin
+        core_scan_result = @backend.document_scan_create(
+          @bucket_name, @scope_name, @name, scan_type.to_backend, options.to_backend, obs_handler
         )
+        res = ScanResults.new(
+          core_scan_result: core_scan_result,
+          transcoder: options.transcoder,
+          obs_handler: obs_handler,
+        )
+        transferred = true
+        res
+      rescue Exception => e # rubocop:disable Lint/RescueException
+        obs_handler.add_error(e)
+        raise
+      ensure
+        obs_handler.finish unless transferred
       end
     end
 

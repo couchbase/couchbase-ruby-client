@@ -130,23 +130,116 @@ module Couchbase
       end
     end
 
+    RANGE_SCAN_CONTINUE_KEYS = %w[range_scan_id item_limit byte_limit time_limit].freeze
+
+    def assert_range_scan_tree(span, sampling_scan:)
+      assert_span env, span, "range_scan", @parent_span
+      assert_equal "range_scan", span.attributes["db.operation.name"]
+      assert_equal "kv", span.attributes["couchbase.service"]
+      assert_equal @collection.bucket_name, span.attributes["db.namespace"]
+      assert_equal @collection.scope_name, span.attributes["couchbase.scope.name"]
+      assert_equal @collection.name, span.attributes["couchbase.collection.name"]
+      assert_equal(sampling_scan ? "sampling" : "range", span.attributes["scan_type"])
+      assert_includes [true, false], span.attributes["without_content"]
+
+      num_partitions = span.attributes["num_partitions"]
+
+      assert_kind_of Integer, num_partitions
+      assert_operator num_partitions, :>, 0
+
+      if sampling_scan
+        assert span.attributes.key?("limit")
+        assert span.attributes.key?("seed")
+      else
+        assert span.attributes.key?("from_term")
+        assert span.attributes.key?("to_term")
+      end
+
+      partitions = span.children.select { |c| c.name == "range_scan_partition" }
+      others = span.children - partitions
+
+      assert_operator others.size, :<=, 1
+      others.each do |other|
+        assert_equal "get_collection_id", other.name
+        assert(other.children.any? { |c| c.name == "dispatch_to_server" })
+      end
+
+      refute_empty partitions
+      if sampling_scan
+        assert_operator partitions.size, :<=, num_partitions
+      else
+        assert_equal num_partitions, partitions.size
+      end
+
+      partitions.each do |partition|
+        assert_equal "couchbase", partition.attributes["db.system.name"]
+        assert partition.attributes.key?("partition_id")
+
+        creates = partition.children.select { |c| c.name == "range_scan_create" }
+
+        assert_equal 1, creates.size
+        partition.children.each do |req|
+          assert_includes %w[range_scan_create range_scan_continue range_scan_cancel], req.name
+          assert_equal "couchbase", req.attributes["db.system.name"]
+          assert(req.children.any? { |c| c.name == "dispatch_to_server" })
+          case req.name
+          when "range_scan_create"
+            assert_equal(sampling_scan ? "sampling" : "range", req.attributes["scan_type"])
+            assert_includes [true, false], req.attributes["without_content"]
+            if sampling_scan
+              assert req.attributes.key?("limit")
+              assert req.attributes.key?("seed")
+            else
+              assert req.attributes.key?("from_term")
+              assert req.attributes.key?("to_term")
+              assert_includes [true, false], req.attributes["from_exclusive"]
+              assert_includes [true, false], req.attributes["to_exclusive"]
+            end
+          when "range_scan_continue"
+            missing = RANGE_SCAN_CONTINUE_KEYS.reject { |key| req.attributes.key?(key) }
+
+            assert_empty missing, "Missing attributes on range_scan_continue: #{missing}"
+          end
+        end
+      end
+    end
+
     def test_range_scan
       skip("#{name}: CAVES does not support range scan") if use_caves?
       skip("#{name}: Server does not support range scan (#{env.server_version})") unless env.server_version.supports_range_scan?
 
       doc_id = uniq_id(:scan)
       res = @collection.upsert(doc_id, {foo: "bar"})
+      mutation_state = MutationState.new(res.mutation_token)
+
       @collection.scan(
         PrefixScan.new(doc_id),
-        Options::Scan.new(parent_span: @parent_span, mutation_state: MutationState.new(res.mutation_token)),
+        Options::Scan.new(parent_span: @parent_span, mutation_state: mutation_state),
       ).to_a
 
       spans = @tracer.spans("range_scan")
 
       assert_equal 1, spans.size
-      assert_span env, spans[0], "range_scan", @parent_span
-      assert_equal "range_scan", spans[0].attributes["db.operation.name"]
-      assert_equal "kv", spans[0].attributes["couchbase.service"]
+      assert_range_scan_tree(spans[0], sampling_scan: false)
+    end
+
+    def test_range_scan_sampling
+      skip("#{name}: CAVES does not support range scan") if use_caves?
+      skip("#{name}: Server does not support range scan (#{env.server_version})") unless env.server_version.supports_range_scan?
+
+      doc_id = uniq_id(:scan_sample)
+      res = @collection.upsert(doc_id, {foo: "bar"})
+      mutation_state = MutationState.new(res.mutation_token)
+
+      @collection.scan(
+        SamplingScan.new(5),
+        Options::Scan.new(parent_span: @parent_span, mutation_state: mutation_state),
+      ).to_a
+
+      spans = @tracer.spans("range_scan")
+
+      assert_equal 1, spans.size
+      assert_range_scan_tree(spans[0], sampling_scan: true)
     end
 
     def test_get_all_replicas

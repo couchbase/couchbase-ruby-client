@@ -23,6 +23,7 @@
 #include <ruby.h>
 
 #include <memory>
+#include <optional>
 
 namespace couchbase::ruby
 {
@@ -40,7 +41,8 @@ cb_create_parent_span(Request& req, VALUE backend)
 void
 cb_add_core_spans(VALUE observability_handler,
                   std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span> parent_span,
-                  std::size_t retry_attempts);
+                  std::optional<std::size_t> retry_attempts,
+                  bool include_parent_attributes = false);
 
 void
 init_observability(VALUE cBackend);
