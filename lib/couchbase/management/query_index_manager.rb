@@ -411,7 +411,9 @@ module Couchbase
           obs_handler.add_scope_name(options.scope_name) unless options.scope_name.nil?
           obs_handler.add_collection_name(options.collection_name) unless options.collection_name.nil?
 
-          res = @backend.query_index_get_all(bucket_name, options.to_backend, obs_handler)
+          res = with_query_suboperation(obs_handler, bucket_name, options) do |query_obs_handler|
+            @backend.query_index_get_all(bucket_name, options.to_backend, query_obs_handler)
+          end
           res[:indexes].map do |idx|
             QueryIndex.new do |index|
               index.name = idx[:name]
@@ -450,7 +452,9 @@ module Couchbase
           obs_handler.add_scope_name(options.scope_name) unless options.scope_name.nil?
           obs_handler.add_collection_name(options.collection_name) unless options.collection_name.nil?
 
-          @backend.query_index_create(bucket_name, index_name, fields, options.to_backend, obs_handler)
+          with_query_suboperation(obs_handler, bucket_name, options) do |query_obs_handler|
+            @backend.query_index_create(bucket_name, index_name, fields, options.to_backend, query_obs_handler)
+          end
         end
       end
 
@@ -473,7 +477,9 @@ module Couchbase
           obs_handler.add_scope_name(options.scope_name) unless options.scope_name.nil?
           obs_handler.add_collection_name(options.collection_name) unless options.collection_name.nil?
 
-          @backend.query_index_create_primary(bucket_name, options.to_backend, obs_handler)
+          with_query_suboperation(obs_handler, bucket_name, options) do |query_obs_handler|
+            @backend.query_index_create_primary(bucket_name, options.to_backend, query_obs_handler)
+          end
         end
       end
 
@@ -497,7 +503,9 @@ module Couchbase
           obs_handler.add_scope_name(options.scope_name) unless options.scope_name.nil?
           obs_handler.add_collection_name(options.collection_name) unless options.collection_name.nil?
 
-          @backend.query_index_drop(bucket_name, index_name, options.to_backend, obs_handler)
+          with_query_suboperation(obs_handler, bucket_name, options) do |query_obs_handler|
+            @backend.query_index_drop(bucket_name, index_name, options.to_backend, query_obs_handler)
+          end
         end
       end
 
@@ -520,7 +528,9 @@ module Couchbase
           obs_handler.add_scope_name(options.scope_name) unless options.scope_name.nil?
           obs_handler.add_collection_name(options.collection_name) unless options.collection_name.nil?
 
-          @backend.query_index_drop_primary(bucket_name, options.to_backend, obs_handler)
+          with_query_suboperation(obs_handler, bucket_name, options) do |query_obs_handler|
+            @backend.query_index_drop_primary(bucket_name, options.to_backend, query_obs_handler)
+          end
         end
       end
 
@@ -542,7 +552,9 @@ module Couchbase
           obs_handler.add_scope_name(options.scope_name) unless options.scope_name.nil?
           obs_handler.add_collection_name(options.collection_name) unless options.collection_name.nil?
 
-          @backend.query_index_build_deferred(bucket_name, options.to_backend, obs_handler)
+          with_query_suboperation(obs_handler, bucket_name, options) do |query_obs_handler|
+            @backend.query_index_build_deferred(bucket_name, options.to_backend, query_obs_handler)
+          end
         end
       end
 
@@ -619,6 +631,18 @@ module Couchbase
       # @api private
       # TODO: deprecate after 3.2
       WatchIndexesOptions = ::Couchbase::Management::Options::Query::WatchIndexes
+
+      private
+
+      def with_query_suboperation(obs_handler, bucket_name, options)
+        @observability.record_tracing_suboperation(Observability::OP_QUERY, obs_handler, :query) do |query_obs_handler|
+          unless options.collection_name.nil?
+            query_obs_handler.add_bucket_name(bucket_name)
+            query_obs_handler.add_scope_name(options.scope_name) unless options.scope_name.nil?
+          end
+          yield(query_obs_handler)
+        end
+      end
     end
 
     class QueryIndex

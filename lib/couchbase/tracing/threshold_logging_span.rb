@@ -22,6 +22,7 @@ module Couchbase
     class ThresholdLoggingSpan < RequestSpan
       attr_accessor :name
       attr_accessor :should_report
+      attr_accessor :suboperation
       attr_accessor :service
       attr_accessor :encode_duration_us
       attr_accessor :last_dispatch_duration_us
@@ -38,6 +39,7 @@ module Couchbase
         @name = name
         @parent = parent
         @tracer = tracer
+        @suboperation = false
 
         @start_timestamp = if start_timestamp.nil?
                              Time.now
@@ -90,6 +92,11 @@ module Couchbase
           @parent.last_peer_address = @last_peer_address
           @parent.last_peer_port = @last_peer_port
         else
+          if @suboperation
+            forward_to_parent if @parent.is_a?(ThresholdLoggingSpan)
+            return
+          end
+
           @should_report ||= @parent.nil?
           return unless @should_report && !@service.nil?
 
@@ -106,6 +113,25 @@ module Couchbase
                                                last_remote_socket: "#{@last_peer_address}:#{@last_peer_port}",
                                              ))
         end
+      end
+
+      private
+
+      def forward_to_parent
+        @parent.should_report = true if @should_report
+        @parent.encode_duration_us = (@parent.encode_duration_us || 0) + @encode_duration_us unless @encode_duration_us.nil?
+        @parent.last_dispatch_duration_us = @last_dispatch_duration_us unless @last_dispatch_duration_us.nil?
+        unless @total_dispatch_duration_us.nil?
+          @parent.total_dispatch_duration_us = (@parent.total_dispatch_duration_us || 0) + @total_dispatch_duration_us
+        end
+        @parent.last_server_duration_us = @last_server_duration_us unless @last_server_duration_us.nil?
+        unless @total_server_duration_us.nil?
+          @parent.total_server_duration_us = (@parent.total_server_duration_us || 0) + @total_server_duration_us
+        end
+        @parent.last_local_id = @last_local_id unless @last_local_id.nil?
+        @parent.operation_id = @operation_id unless @operation_id.nil?
+        @parent.last_peer_address = @last_peer_address unless @last_peer_address.nil?
+        @parent.last_peer_port = @last_peer_port unless @last_peer_port.nil?
       end
     end
   end

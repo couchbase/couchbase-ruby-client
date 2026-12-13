@@ -140,5 +140,20 @@ module Couchbase
         error: "ParsingFailure",
       )
     end
+
+    def test_query_indexes_get_all_does_not_record_query_suboperation_metric
+      skip("#{name}: CAVES does not support query service") if use_caves?
+
+      @cluster.query_indexes.get_all_indexes(env.bucket)
+
+      assert_operation_metrics(
+        env,
+        1,
+        operation_name: "manager_query_get_all_indexes",
+        service: "query",
+        bucket_name: env.bucket,
+      )
+      assert_empty @meter.values("db.client.operation.duration", {"db.operation.name" => "query"})
+    end
   end
 end

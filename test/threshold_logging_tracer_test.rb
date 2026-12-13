@@ -16,6 +16,7 @@
 
 require "test_helper"
 
+require "couchbase/utils/observability"
 require "couchbase/utils/observability_constants"
 require "couchbase/tracing/threshold_logging_tracer"
 
@@ -421,6 +422,55 @@ module Couchbase
         },
         @tracer.create_report,
       )
+    end
+
+    def test_tracing_suboperation_forwards_metrics_to_parent_span
+      tracer = Tracing::ThresholdLoggingTracer.new(query_threshold: 0, emit_interval: 100_000)
+      wrapper = Observability::Wrapper.new(tracer: tracer)
+      dispatch_start_us = 1_700_000_000_000_000
+      dispatch_end_us = dispatch_start_us + 250_000
+
+      wrapper.record_operation(Observability::OP_QM_GET_ALL_INDEXES, nil, self, :query) do |parent_handler|
+        wrapper.record_tracing_suboperation(Observability::OP_QUERY, parent_handler, :query) do |sub_handler|
+          sub_handler.add_spans_from_backend(
+            [
+              {
+                name: Observability::STEP_DISPATCH_TO_SERVER,
+                start_timestamp: dispatch_start_us,
+                end_timestamp: dispatch_end_us,
+                attributes: {
+                  Observability::ATTR_LOCAL_ID => "local-1",
+                  Observability::ATTR_OPERATION_ID => "op-1",
+                  Observability::ATTR_PEER_ADDRESS => "10.0.0.1",
+                  Observability::ATTR_PEER_PORT => 8093,
+                  Observability::ATTR_SERVER_DURATION => 120_000,
+                },
+              },
+            ],
+          )
+        end
+      end
+
+      report = tracer.create_report
+
+      assert_equal ["query"], report.keys
+      query_report = report["query"]
+
+      assert_equal 1, query_report[:total_count]
+      assert_equal 1, query_report[:top_requests].size
+
+      item = query_report[:top_requests].first
+
+      assert_equal Observability::OP_QM_GET_ALL_INDEXES, item[:operation_name]
+      assert_equal 250_000, item[:last_dispatch_duration_us]
+      assert_equal 250_000, item[:total_dispatch_duration_us]
+      assert_equal 120_000, item[:last_server_duration_us]
+      assert_equal 120_000, item[:total_server_duration_us]
+      assert_equal "local-1", item[:last_local_id]
+      assert_equal "op-1", item[:operation_id]
+      assert_equal "10.0.0.1:8093", item[:last_remote_socket]
+    ensure
+      tracer&.close
     end
   end
 end

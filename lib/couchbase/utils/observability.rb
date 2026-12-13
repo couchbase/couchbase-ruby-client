@@ -57,6 +57,25 @@ module Couchbase
         res
       end
 
+      def record_tracing_suboperation(op_name, parent_handler, service = nil)
+        handler = Handler.new(@backend, op_name, parent_handler.op_span, nil, @tracer, nil)
+        handler.op_span.suboperation = true if handler.op_span.respond_to?(:suboperation=)
+        handler.add_operation_name(op_name)
+        handler.add_service(service) unless service.nil?
+        begin
+          res = yield(handler)
+        rescue StandardError => e
+          handler.add_error(e)
+          raise e
+        else
+          handler.set_success
+        ensure
+          parent_handler.add_retries(handler.retries) unless handler.retries.nil?
+          handler.finish
+        end
+        res
+      end
+
       def close
         @tracer&.close
         @meter&.close
@@ -65,12 +84,14 @@ module Couchbase
 
     class Handler
       attr_reader :op_span
+      attr_reader :retries
 
       def initialize(backend, op_name, parent_span, receiver, tracer, meter)
         @tracer = tracer
         @meter = meter
         @tracer = Tracing::NoopTracer.new if @tracer.nil?
         @meter = Metrics::NoopMeter.new if @meter.nil?
+        @retries = nil
 
         unless backend.nil?
           cluster_labels = backend.cluster_labels
@@ -149,7 +170,8 @@ module Couchbase
       end
 
       def add_retries(retries)
-        @op_span.set_attribute(ATTR_RETRIES, retries.to_i)
+        @retries = retries.to_i
+        @op_span.set_attribute(ATTR_RETRIES, @retries)
       end
 
       def set_success
