@@ -26,6 +26,7 @@ require_relative 'commands/collection_manager'
 require_relative 'commands/bucket_manager'
 require_relative 'commands/user_manager'
 require_relative 'commands/misc/update_authenticator_command'
+require_relative 'commands/misc/wait_until_ready_command'
 
 module FIT
   module Performer
@@ -71,6 +72,8 @@ module FIT
               cluster: cluster,
               **cmd_kwargs,
             )
+          when :wait_until_ready
+            Commands::Misc::WaitUntilReadyCommand.build_command(cluster_cmd.wait_until_ready, cluster, cmd_kwargs)
           else
             raise PerformerError, "Cluster-level command `#{cluster_cmd_type}` not implemented"
           end
@@ -82,6 +85,8 @@ module FIT
           case bucket_cmd_type
           when :collection_manager
             Commands::CollectionManager.build_command(bucket_cmd.collection_manager, bucket, cmd_kwargs)
+          when :wait_until_ready
+            Commands::Misc::WaitUntilReadyCommand.build_command(bucket_cmd.wait_until_ready, bucket, cmd_kwargs)
           else
             raise PerformerError, "Bucket-level command `#{bucket_cmd_type}` not implemented"
           end
