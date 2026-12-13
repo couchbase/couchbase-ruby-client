@@ -43,6 +43,7 @@ module FIT
         :CLUSTER_CONFIG_INSECURE,
         :CUSTOM_SERIALIZATION_SUPPORT_FOR_SEARCH,
         :OBSERVABILITY_1,
+        :TIMING_ON_FAILED_OPS,
       ].freeze
 
       SDK_CAPS = [

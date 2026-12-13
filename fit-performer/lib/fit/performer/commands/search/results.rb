@@ -21,9 +21,10 @@ module FIT
         class Results < SharedResults
           def self.as_search_result_stream(initiated:, stream_id:, fields_as: nil)
             begin
+              start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
               result = yield
             rescue StandardError => e
-              return to_exception(error: e, initiated: initiated)
+              return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
             end
 
             to_search_result_enumerator(result: result, initiated: initiated, stream_id: stream_id, fields_as: fields_as)

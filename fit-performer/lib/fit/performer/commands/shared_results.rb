@@ -25,19 +25,23 @@ module FIT
   module Performer
     module Commands
       class SharedResults
+        def self.elapsed_nanos_since(start_time)
+          ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time) * (10**9)).round
+        end
+
         def self.as_success(initiated:)
           begin
             start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
             yield
             end_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
           rescue StandardError => e
-            return to_exception(error: e, initiated: initiated)
+            return to_exception(error: e, initiated: initiated, elapsed_nanos: elapsed_nanos_since(start_time))
           end
           nanos = ((end_time - start_time) * (10**9)).round
           to_success(elapsed_nanos: nanos, initiated: initiated)
         end
 
-        def self.to_exception(error:, initiated: nil, unwrapped: false)
+        def self.to_exception(error:, initiated: nil, unwrapped: false, elapsed_nanos: nil)
           name = error.class.to_s
           serialized = error.to_s
           pb_exception =
@@ -58,7 +62,7 @@ module FIT
           return pb_exception if unwrapped # Returns the protobuf exception object only - used for errors in streams
 
           sdk_result = FIT::Protocol::SDK::Result.new(exception: pb_exception)
-          create_run_result(sdk_result: sdk_result, initiated: initiated)
+          create_run_result(sdk_result: sdk_result, initiated: initiated, elapsed_nanos: elapsed_nanos)
         end
 
         def self.to_success(elapsed_nanos:, initiated:)
