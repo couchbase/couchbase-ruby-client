@@ -158,6 +158,7 @@ module Couchbase
 
       def add_error(error)
         @op_span.status = :error
+        @op_span.record_exception(error)
         @meter_attributes[ATTR_ERROR_TYPE] =
           if error.is_a?(Couchbase::Error::CouchbaseError) || error.is_a?(Couchbase::Error::InvalidArgument)
             error.class.name.split("::").last

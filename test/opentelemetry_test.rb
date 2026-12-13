@@ -162,6 +162,43 @@ module Couchbase
         attributes: expected_attributes,
         parent_span_id: spans["upsert"].span_id,
       )
+      assert_empty(spans["upsert"].events || [])
+    end
+
+    def test_opentelemetry_tracer_exception
+      skip("#{name}: Tracing and metrics are not supported in couchbase2 mode") if env.protostellar?
+
+      assert_raises(Error::DocumentNotFound) do
+        @collection.replace(uniq_id(:does_not_exist), {foo: "bar"}, Options::Replace.new(parent_span: @parent_span))
+      end
+
+      @parent_span.finish
+      finished = @span_exporter.finished_spans
+
+      assert_equal %w[dispatch_to_server parent_span replace request_encoding], finished.map(&:name).sort
+      spans = finished.to_h { |span| [span.name, span] }
+
+      replace_span = spans["replace"]
+
+      assert_otel_span(
+        replace_span,
+        "replace",
+        attributes: {
+          "db.system.name" => "couchbase",
+          "db.operation.name" => "replace",
+          "couchbase.service" => "kv",
+        },
+        parent_span_id: spans["parent_span"].span_id,
+        status_code: ::OpenTelemetry::Trace::Status::ERROR,
+      )
+      assert_equal 1, replace_span.events.size
+      event = replace_span.events.first
+
+      assert_equal "exception", event.name
+      assert_equal %w[exception.message exception.stacktrace exception.type], event.attributes.keys.sort
+      assert_equal "Couchbase::Error::DocumentNotFound", event.attributes["exception.type"]
+      refute_empty event.attributes["exception.message"]
+      refute_empty event.attributes["exception.stacktrace"]
     end
 
     def test_opentelemetry_meter
