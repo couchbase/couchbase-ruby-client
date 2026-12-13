@@ -24,6 +24,7 @@ require_relative 'commands/search_index_manager'
 require_relative 'commands/search'
 require_relative 'commands/collection_manager'
 require_relative 'commands/bucket_manager'
+require_relative 'commands/user_manager'
 require_relative 'commands/misc/update_authenticator_command'
 
 module FIT
@@ -58,6 +59,8 @@ module FIT
             Commands::SearchIndexManager.build_cluster_level_command(cluster_cmd.search_index_manager, cluster, cmd_kwargs)
           when :bucket_manager
             Commands::BucketManager.build_command(cluster_cmd.bucket_manager, cluster, cmd_kwargs)
+          when :user_manager
+            Commands::UserManager.build_command(cluster_cmd.user_manager, cluster, cmd_kwargs)
           when :search
             Commands::Search.build_cluster_level_command(cluster_cmd.search, cluster, cmd_kwargs)
           when :search_v2

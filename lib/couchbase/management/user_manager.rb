@@ -68,6 +68,9 @@ module Couchbase
             @domain = domain
             yield self if block_given?
           end
+
+          # @api private
+          DEFAULT = GetAllUsers.new.freeze
         end
 
         # Options for {UserManager#upsert_user}
@@ -548,10 +551,10 @@ module Couchbase
 
     class Origin
       # @return [String]
-      attr_writer :type
+      attr_accessor :type
 
       # @return [String]
-      attr_writer :name
+      attr_accessor :name
 
       # @yieldparam [Origin] self
       def initialize
@@ -561,7 +564,7 @@ module Couchbase
 
     class RoleAndOrigins < Role
       # @return [Array<Origin>]
-      attr_writer :origins
+      attr_accessor :origins
 
       # @yieldparam [RoleAndOrigins] self
       def initialize

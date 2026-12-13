@@ -84,6 +84,9 @@ module FIT
         :SDK_HTTP_400_INVALID_ARGUMENT,
         :SDK_SUBDOC_INCREASED_MAX_PATHS,
         :SDK_CONVERSATIONAL_QUERY,
+        :SDK_USER_MANAGER,
+        :SDK_USER_MANAGER_EXTERNAL_DOMAIN,
+        :SDK_USER_MANAGER_ROLE_WILDCARDS_NOT_RESET,
       ].freeze
 
       # We don't currently support transactions. However, the driver calls transactions_factory_create during the
