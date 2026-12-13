@@ -25,7 +25,12 @@ $stdout.sync = true # For logging to appear when running in docker
 logger = Logger.new($stdout)
 
 port = "0.0.0.0:8060"
-server = GRPC::RpcServer.new
+server = GRPC::RpcServer.new(
+  server_args: {
+    'grpc.max_receive_message_length' => -1,
+    'grpc.max_send_message_length' => -1,
+  },
+)
 server.add_http2_port(port, :this_port_is_insecure)
 logger.info("Listening on #{port}")
 server.handle(FIT::Performer::Service.new)
