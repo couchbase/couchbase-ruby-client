@@ -364,36 +364,66 @@ module Couchbase
     class ScanResults
       include Enumerable
 
-      def initialize(core_scan_result:, transcoder:)
+      def initialize(core_scan_result:, transcoder:, obs_handler: nil)
         @core_scan_result = core_scan_result
         @transcoder = transcoder
+        @obs_handler = obs_handler
       end
 
       def each
         return enum_for(:each) unless block_given?
 
-        loop do
-          resp = @core_scan_result.next_item
-
-          break if resp.nil?
-
-          if resp[:id_only]
-            yield ScanResult.new(
-              id: resp[:id],
-              id_only: resp[:id_only],
-              transcoder: @transcoder,
-            )
-          else
-            yield ScanResult.new(
-              id: resp[:id],
-              id_only: resp[:id_only],
-              cas: resp[:cas],
-              expiry: resp[:expiry],
-              encoded: resp[:encoded],
-              flags: resp[:flags],
-              transcoder: @transcoder,
-            )
+        error = nil
+        completed = false
+        begin
+          until (resp = @core_scan_result.next_item).nil?
+            if resp[:id_only]
+              yield ScanResult.new(
+                id: resp[:id],
+                id_only: resp[:id_only],
+                transcoder: @transcoder,
+              )
+            else
+              yield ScanResult.new(
+                id: resp[:id],
+                id_only: resp[:id_only],
+                cas: resp[:cas],
+                expiry: resp[:expiry],
+                encoded: resp[:encoded],
+                flags: resp[:flags],
+                transcoder: @transcoder,
+              )
+            end
           end
+          completed = true
+        rescue Exception => e # rubocop:disable Lint/RescueException
+          error = e
+          raise
+        ensure
+          @core_scan_result.cancel unless completed || @core_scan_result.cancelled?
+          finish_observability(error)
+        end
+      end
+
+      private
+
+      def finish_observability(error = nil)
+        return if @obs_handler.nil?
+
+        obs_handler = @obs_handler
+        @obs_handler = nil
+        begin
+          @core_scan_result.finish_tracing(obs_handler)
+        rescue Exception => e # rubocop:disable Lint/RescueException
+          error ||= e
+          raise
+        ensure
+          if error.nil?
+            obs_handler.set_success
+          else
+            obs_handler.add_error(error)
+          end
+          obs_handler.finish
         end
       end
     end

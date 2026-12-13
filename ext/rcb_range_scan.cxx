@@ -20,20 +20,28 @@
 #include <core/agent_group.hxx>
 #include <core/agent_group_config.hxx>
 #include <core/cluster.hxx>
+#include <core/platform/base64.h>
 #include <core/range_scan_options.hxx>
 #include <core/range_scan_orchestrator.hxx>
 #include <core/range_scan_orchestrator_options.hxx>
 #include <core/scan_result.hxx>
+#include <core/tracing/constants.hxx>
+#include <core/tracing/wrapper_sdk_tracer.hxx>
 #include <couchbase/error_codes.hxx>
 
 #include <spdlog/fmt/bundled/core.h>
 
 #include <future>
+#include <limits>
+#include <new>
+#include <optional>
+#include <random>
 
 #include <gsl/util>
 #include <ruby.h>
 
 #include "rcb_backend.hxx"
+#include "rcb_observability.hxx"
 #include "rcb_range_scan.hxx"
 #include "rcb_utils.hxx"
 
@@ -47,6 +55,10 @@ struct cb_core_scan_result_data {
   // when the GC frees the backend first.
   std::unique_ptr<couchbase::cluster> cluster;
   std::unique_ptr<couchbase::core::scan_result> scan_result;
+  std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span> parent_span;
+  std::shared_ptr<couchbase::core::range_scan_span_tracker> span_tracker;
+  std::future<std::error_code> spans_done_future;
+  bool cancelled{ false };
 };
 
 void
@@ -59,11 +71,18 @@ void
 cb_CoreScanResult_free(void* ptr)
 {
   auto* data = static_cast<cb_core_scan_result_data*>(ptr);
+  if (data->span_tracker) {
+    data->span_tracker->finish(couchbase::errc::common::request_canceled);
+  }
   if (data->scan_result != nullptr && !data->scan_result->is_cancelled()) {
     data->scan_result->cancel();
   }
   data->scan_result.reset();
+  data->span_tracker.reset();
+  data->spans_done_future = {};
+  data->parent_span.reset();
   data->cluster.reset();
+  data->~cb_core_scan_result_data();
   ruby_xfree(data);
 }
 
@@ -85,6 +104,7 @@ cb_CoreScanResult_allocate(VALUE klass)
   cb_core_scan_result_data* data = nullptr;
   VALUE obj =
     TypedData_Make_Struct(klass, cb_core_scan_result_data, &cb_core_scan_result_type, data);
+  new (data) cb_core_scan_result_data();
   return obj;
 }
 
@@ -93,8 +113,7 @@ cb_CoreScanResult_is_cancelled(VALUE self)
 {
   cb_core_scan_result_data* data = nullptr;
   TypedData_Get_Struct(self, cb_core_scan_result_data, &cb_core_scan_result_type, data);
-  auto resp = data->scan_result->is_cancelled();
-  if (resp) {
+  if (data->cancelled || (data->scan_result != nullptr && data->scan_result->is_cancelled())) {
     return Qtrue;
   }
   return Qfalse;
@@ -105,7 +124,43 @@ cb_CoreScanResult_cancel(VALUE self)
 {
   cb_core_scan_result_data* data = nullptr;
   TypedData_Get_Struct(self, cb_core_scan_result_data, &cb_core_scan_result_type, data);
-  data->scan_result->cancel();
+  data->cancelled = true;
+  if (data->span_tracker) {
+    data->span_tracker->finish(couchbase::errc::common::request_canceled);
+  }
+  if (data->scan_result != nullptr) {
+    data->scan_result->cancel();
+  }
+  return Qnil;
+}
+
+VALUE
+cb_CoreScanResult_finish_tracing(VALUE self, VALUE observability_handler)
+{
+  cb_core_scan_result_data* data = nullptr;
+  TypedData_Get_Struct(self, cb_core_scan_result_data, &cb_core_scan_result_type, data);
+  if (!data->parent_span) {
+    return Qnil;
+  }
+  if (data->span_tracker) {
+    data->span_tracker->finish(couchbase::errc::common::request_canceled);
+  }
+  if (data->scan_result != nullptr) {
+    if (data->scan_result->is_cancelled()) {
+      data->cancelled = true;
+    }
+    // Release the orchestrator before waiting so idle partition streams close their spans.
+    data->scan_result.reset();
+  }
+  if (data->spans_done_future.valid()) {
+    (void)cb_wait_for_future(data->spans_done_future);
+  }
+  data->span_tracker.reset();
+  data->spans_done_future = {};
+  auto parent_span = std::move(data->parent_span);
+  if (!NIL_P(observability_handler)) {
+    cb_add_core_spans(observability_handler, std::move(parent_span), std::nullopt, true);
+  }
   return Qnil;
 }
 
@@ -115,6 +170,9 @@ cb_CoreScanResult_next_item(VALUE self)
   try {
     cb_core_scan_result_data* data = nullptr;
     TypedData_Get_Struct(self, cb_core_scan_result_data, &cb_core_scan_result_type, data);
+    if (data->scan_result == nullptr) {
+      return Qnil;
+    }
     std::promise<tl::expected<couchbase::core::range_scan_item, std::error_code>> promise;
     auto f = promise.get_future();
     data->scan_result->next([promise = std::move(promise)](couchbase::core::range_scan_item item,
@@ -129,9 +187,14 @@ cb_CoreScanResult_next_item(VALUE self)
       // If the error code is range_scan_completed return nil without raising an exception (nil
       // signifies that there are no more items)
       if (resp.error() != couchbase::errc::key_value::range_scan_completed) {
+        if (data->span_tracker) {
+          data->span_tracker->finish(resp.error());
+        }
         cb_throw_error_code(resp.error(), "unable to fetch next scan item");
       }
-      // Release ownership of scan_result unique pointer
+      if (data->span_tracker) {
+        data->span_tracker->finish({});
+      }
       return Qnil;
     }
     auto item = resp.value();
@@ -164,7 +227,8 @@ cb_Backend_document_scan_create(VALUE self,
                                 VALUE scope,
                                 VALUE collection,
                                 VALUE scan_type,
-                                VALUE options)
+                                VALUE options,
+                                VALUE observability_handler)
 {
   auto public_cluster = cb_backend_to_public_api_cluster(self);
   auto cluster = couchbase::core::get_core_cluster(public_cluster);
@@ -304,10 +368,50 @@ cb_Backend_document_scan_create(VALUE self,
       auto sampling_scan = couchbase::core::sampling_scan{};
       cb_extract_option_number(sampling_scan.limit, scan_type, "limit");
       cb_extract_option_number(sampling_scan.seed, scan_type, "seed");
+      if (!sampling_scan.seed.has_value()) {
+        std::mt19937_64 rng{ std::random_device{}() };
+        std::uniform_int_distribution<std::uint64_t> dist{
+          0,
+          static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()),
+        };
+        sampling_scan.seed = dist(rng);
+      }
       core_scan_type = sampling_scan;
     } else {
       throw ruby_exception(exc_invalid_argument(), "Invalid scan operation type");
     }
+
+    auto parent_span = std::make_shared<couchbase::core::tracing::wrapper_sdk_span>();
+    parent_span->add_tag(couchbase::core::tracing::attributes::range_scan::num_partitions,
+                         vbucket_map->size());
+    parent_span->add_bool_tag(couchbase::core::tracing::attributes::range_scan::without_content,
+                              orchestrator_options.ids_only);
+    if (const auto range = couchbase::core::resolve_range(core_scan_type); range.has_value()) {
+      parent_span->add_tag(couchbase::core::tracing::attributes::range_scan::scan_type, "range");
+      parent_span->add_tag(couchbase::core::tracing::attributes::range_scan::from_term,
+                           couchbase::core::base64::encode(range->first.term));
+      parent_span->add_tag(couchbase::core::tracing::attributes::range_scan::to_term,
+                           couchbase::core::base64::encode(range->second.term));
+    } else {
+      const auto& sampling = std::get<couchbase::core::sampling_scan>(core_scan_type);
+      parent_span->add_tag(couchbase::core::tracing::attributes::range_scan::scan_type, "sampling");
+      parent_span->add_tag(couchbase::core::tracing::attributes::range_scan::limit, sampling.limit);
+      if (sampling.seed.has_value()) {
+        parent_span->add_tag(couchbase::core::tracing::attributes::range_scan::seed,
+                             sampling.seed.value());
+      }
+    }
+
+    auto spans_done = std::make_shared<std::promise<std::error_code>>();
+    auto spans_done_future = spans_done->get_future();
+    auto span_tracker = std::make_shared<couchbase::core::range_scan_span_tracker>(
+      [spans_done = std::move(spans_done)](std::error_code ec) mutable {
+        spans_done->set_value(ec);
+      });
+
+    orchestrator_options.parent_span = parent_span;
+    orchestrator_options.tracer = cluster.tracer();
+    orchestrator_options.span_tracker = span_tracker;
 
     auto orchestrator = couchbase::core::range_scan_orchestrator(cluster.io_context(),
                                                                  agent.value(),
@@ -320,6 +424,11 @@ cb_Backend_document_scan_create(VALUE self,
     // Start the scan
     auto resp = orchestrator.scan();
     if (!resp.has_value()) {
+      span_tracker->finish(resp.error());
+      (void)cb_wait_for_future(spans_done_future);
+      if (!NIL_P(observability_handler)) {
+        cb_add_core_spans(observability_handler, std::move(parent_span), std::nullopt, true);
+      }
       cb_throw_error_code(resp.error(), "unable to start scan");
     }
 
@@ -336,6 +445,9 @@ cb_Backend_document_scan_create(VALUE self,
       core_scan_result_obj, cb_core_scan_result_data, &cb_core_scan_result_type, data);
     data->cluster = std::make_unique<couchbase::cluster>(std::move(public_cluster));
     data->scan_result = std::make_unique<couchbase::core::scan_result>(resp.value());
+    data->parent_span = std::move(parent_span);
+    data->span_tracker = std::move(span_tracker);
+    data->spans_done_future = std::move(spans_done_future);
     return core_scan_result_obj;
 
   } catch (const std::system_error& se) {
@@ -351,12 +463,14 @@ void
 init_range_scan(VALUE mCouchbase, VALUE cBackend)
 {
   rb_define_method(
-    cBackend, "document_scan_create", cb_method<cb_Backend_document_scan_create>::invoke, 5);
+    cBackend, "document_scan_create", cb_method<cb_Backend_document_scan_create>::invoke, 6);
 
   cCoreScanResult = rb_define_class_under(mCouchbase, "CoreScanResult", rb_cObject);
   rb_define_alloc_func(cCoreScanResult, cb_CoreScanResult_allocate);
   rb_define_method(cCoreScanResult, "next_item", cb_method<cb_CoreScanResult_next_item>::invoke, 0);
   rb_define_method(cCoreScanResult, "cancelled?", cb_CoreScanResult_is_cancelled, 0);
   rb_define_method(cCoreScanResult, "cancel", cb_CoreScanResult_cancel, 0);
+  rb_define_method(
+    cCoreScanResult, "finish_tracing", cb_method<cb_CoreScanResult_finish_tracing>::invoke, 1);
 }
 } // namespace couchbase::ruby

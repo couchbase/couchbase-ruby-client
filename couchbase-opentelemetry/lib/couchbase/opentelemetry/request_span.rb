@@ -21,6 +21,10 @@ require "opentelemetry-api"
 module Couchbase
   module OpenTelemetry
     class RequestSpan < ::Couchbase::Tracing::RequestSpan
+      MAX_OTLP_INT64 = (1 << 63) - 1
+      MAX_UINT64 = (1 << 64) - 1
+      private_constant :MAX_OTLP_INT64, :MAX_UINT64
+
       def initialize(span)
         super()
 
@@ -28,6 +32,8 @@ module Couchbase
       end
 
       def set_attribute(key, value)
+        # OTLP AnyValue.int_value is signed int64; reinterpret uint64 values above INT64_MAX as signed int64.
+        value -= (1 << 64) if value.is_a?(Integer) && value > MAX_OTLP_INT64 && value <= MAX_UINT64
         @wrapped.set_attribute(key, value)
       end
 

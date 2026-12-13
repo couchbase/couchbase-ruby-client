@@ -40,10 +40,15 @@ module Couchbase
         yield self if block_given?
       end
 
-      def record_operation(op_name, parent_span, receiver, service = nil)
+      def start_operation(op_name, parent_span, receiver, service = nil)
         handler = Handler.new(@backend, op_name, parent_span, receiver, @tracer, @meter)
         handler.add_operation_name(op_name)
         handler.add_service(service) unless service.nil?
+        handler
+      end
+
+      def record_operation(op_name, parent_span, receiver, service = nil)
+        handler = start_operation(op_name, parent_span, receiver, service)
         begin
           res = yield(handler)
         rescue StandardError => e
@@ -197,6 +202,12 @@ module Couchbase
         return if (pos_params.nil? || pos_params.empty?) && (named_params.nil? || named_params.empty?)
 
         @op_span.set_attribute(ATTR_QUERY_STATEMENT, statement)
+      end
+
+      def add_attributes_from_backend(attributes)
+        attributes.each do |k, v|
+          @op_span.set_attribute(k, v)
+        end
       end
 
       def add_spans_from_backend(backend_spans)
