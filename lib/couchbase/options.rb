@@ -2094,8 +2094,6 @@ module Couchbase
       # @param [Hash, nil] client_context the client context data, if set
       # @param [Span, nil] parent_span if set holds the parent span, that should be used for this request
       #
-      # @note Either +positional_parameters+ or +named_parameters+ may be specified.
-      #
       # @yieldparam [Analytics] self
       def initialize(client_context_id: nil,
                      scan_consistency: nil,
@@ -2109,8 +2107,6 @@ module Couchbase
                      retry_strategy: nil,
                      client_context: nil,
                      parent_span: nil)
-        raise ArgumentError, "Cannot pass positional and named parameters at the same time" if positional_parameters && named_parameters
-
         super(timeout: timeout, retry_strategy: retry_strategy, client_context: client_context, parent_span: parent_span)
         @client_context_id = client_context_id
         @scan_consistency = scan_consistency
@@ -2129,7 +2125,6 @@ module Couchbase
       # @param [Array] positional the list of parameters that have to be substituted in the statement
       def positional_parameters(positional)
         @positional_parameters = positional
-        @named_parameters = nil
       end
 
       # Sets named parameters for the query
@@ -2137,7 +2132,6 @@ module Couchbase
       # @param [Hash] named the key/value map of the parameters to substitute in the statement
       def named_parameters(named)
         @named_parameters = named
-        @positional_parameters = nil
       end
 
       # Allows providing custom JSON key/value pairs for advanced usage
@@ -2265,8 +2259,6 @@ module Couchbase
       # @param [Hash, nil] client_context the client context data, if set
       # @param [Span, nil] parent_span if set holds the parent span, that should be used for this request
       #
-      # @note Either +positional_parameters+ or +named_parameters+ may be specified.
-      #
       # @yieldparam [Query] self
       def initialize(adhoc: true,
                      client_context_id: nil,
@@ -2291,8 +2283,6 @@ module Couchbase
                      retry_strategy: nil,
                      client_context: nil,
                      parent_span: nil)
-        raise ArgumentError, "Cannot pass positional and named parameters at the same time" if positional_parameters && named_parameters
-
         super(timeout: timeout, retry_strategy: retry_strategy, client_context: client_context, parent_span: parent_span)
         @adhoc = adhoc
         @client_context_id = client_context_id
@@ -2356,7 +2346,6 @@ module Couchbase
       # @param [Array] positional the list of parameters that have to be substituted in the statement
       def positional_parameters(positional)
         @positional_parameters = positional
-        @named_parameters = nil
       end
 
       # @api private
@@ -2370,7 +2359,6 @@ module Couchbase
       # @param [Hash] named the key/value map of the parameters to substitute in the statement
       def named_parameters(named)
         @named_parameters = named
-        @positional_parameters = nil
       end
 
       # @api private

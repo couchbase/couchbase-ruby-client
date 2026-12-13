@@ -195,6 +195,27 @@ module Couchbase
       assert_equal({"foo" => "bar"}, res.rows.first)
     end
 
+    def test_query_with_positional_and_named_parameters
+      skip("#{name}: Protostellar does not support combined positional and named parameters") if env.protostellar?
+
+      options = Options::Query.new
+      options.named_parameters("x" => "foo")
+      options.positional_parameters(%w[bar baz])
+
+      res = @cluster.query("SELECT $x AS field_a, $1 AS field_b, $2 AS field_c", options)
+
+      assert_equal 1, res.rows.size
+      assert_equal({"field_a" => "foo", "field_b" => "bar", "field_c" => "baz"}, res.rows.first)
+
+      analytics_options = Options::Analytics.new
+      analytics_options.named_parameters("x" => "foo")
+      analytics_options.positional_parameters(%w[bar baz])
+      backend_opts = analytics_options.to_backend
+
+      assert_equal(['"bar"', '"baz"'], backend_opts[:positional_parameters])
+      assert_equal({"x" => '"foo"'}, backend_opts[:named_parameters])
+    end
+
     def test_consistent_with
       skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support consistent_with yet") if env.protostellar?
 

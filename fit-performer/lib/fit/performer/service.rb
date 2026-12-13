@@ -88,6 +88,7 @@ module FIT
         :SDK_USER_MANAGER,
         :SDK_USER_MANAGER_EXTERNAL_DOMAIN,
         :SDK_USER_MANAGER_ROLE_WILDCARDS_NOT_RESET,
+        :SDK_QUERY_BOTH_POSITIONAL_AND_NAMED_PARAMETERS,
       ].freeze
 
       # We don't currently support transactions. However, the driver calls transactions_factory_create during the
