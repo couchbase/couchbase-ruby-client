@@ -271,6 +271,25 @@ module Couchbase
       assert_raises(Couchbase::Error::DocumentIrretrievable, "Document \"#{doc_id}\" should not be retrievable") do
         @collection.get_any_replica(doc_id, options)
       end
+
+      fallback_all = @collection.get_all_replicas(
+        doc_id,
+        Options::GetAllReplicas(read_preference: :selected_server_group_or_all_available),
+      )
+
+      refute_empty fallback_all
+      assert_equal document, fallback_all.first.content
+
+      fallback_any = @collection.get_any_replica(
+        doc_id,
+        Options::GetAnyReplica(read_preference: :selected_server_group_or_all_available),
+      )
+
+      assert_equal document, fallback_any.content
+
+      assert_raises(ArgumentError) do
+        @collection.get_any_replica(doc_id, Options::GetAnyReplica(read_preference: :invalid_preference))
+      end
     end
 
     def test_touch_sets_expiration
