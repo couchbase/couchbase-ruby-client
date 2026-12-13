@@ -344,11 +344,17 @@ module Couchbase
       spans = @tracer.spans("manager_query_get_all_indexes")
 
       assert_equal 1, spans.size
-      assert_http_span(
+      assert_compound_http_span(
         env, spans.first, "manager_query_get_all_indexes", @parent_span,
         service: "query",
-        bucket_name: env.bucket
-      )
+        bucket_name: env.bucket,
+        child_count: 1
+      ) do |child_span|
+        assert_http_span(
+          env, child_span, "query", spans.first,
+          service: "query"
+        )
+      end
     end
 
     def test_collection_query_indexes_get_all
@@ -365,13 +371,69 @@ module Couchbase
       spans = @tracer.spans("manager_query_get_all_indexes")
 
       assert_equal 1, spans.size
-      assert_http_span(
+      assert_compound_http_span(
         env, spans.first, "manager_query_get_all_indexes", @parent_span,
         service: "query",
         bucket_name: @collection.bucket_name,
         scope_name: @collection.scope_name,
-        collection_name: @collection.name
-      )
+        collection_name: @collection.name,
+        child_count: 1
+      ) do |child_span|
+        assert_http_span(
+          env, child_span, "query", spans.first,
+          service: "query",
+          bucket_name: @collection.bucket_name,
+          scope_name: @collection.scope_name
+        )
+      end
+    end
+
+    def test_query_indexes_watch_indexes
+      skip("#{name}: CAVES does not support query service") if use_caves?
+
+      index_name = uniq_id(:watch_idx)
+      begin
+        @cluster.query_indexes.create_index(
+          env.bucket,
+          index_name,
+          ["fieldA"],
+          Management::Options::Query::CreateIndex.new(ignore_if_exists: true),
+        )
+
+        @cluster.query_indexes.watch_indexes(
+          env.bucket,
+          [index_name],
+          10_000,
+          Management::Options::Query::WatchIndexes.new(parent_span: @parent_span),
+        )
+
+        spans = @tracer.spans("manager_query_watch_indexes")
+
+        assert_equal 1, spans.size
+        assert_compound_http_span(
+          env, spans.first, "manager_query_watch_indexes", @parent_span,
+          service: "query",
+          bucket_name: env.bucket
+        ) do |get_all_span|
+          assert_compound_http_span(
+            env, get_all_span, "manager_query_get_all_indexes", spans.first,
+            service: "query",
+            bucket_name: env.bucket,
+            child_count: 1
+          ) do |query_span|
+            assert_http_span(
+              env, query_span, "query", get_all_span,
+              service: "query"
+            )
+          end
+        end
+      ensure
+        @cluster.query_indexes.drop_index(
+          env.bucket,
+          index_name,
+          Management::Options::Query::DropIndex.new(ignore_if_does_not_exist: true),
+        )
+      end
     end
 
     def test_cluster_level_query

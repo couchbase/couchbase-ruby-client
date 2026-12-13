@@ -57,7 +57,9 @@ module Couchbase
         end
 
         @observability.record_operation(Observability::OP_QM_GET_ALL_INDEXES, options.parent_span, self, :query) do |obs_handler|
-          res = @backend.collection_query_index_get_all(@bucket_name, @scope_name, @collection_name, options.to_backend, obs_handler)
+          res = with_query_suboperation(obs_handler) do |query_obs_handler|
+            @backend.collection_query_index_get_all(@bucket_name, @scope_name, @collection_name, options.to_backend, query_obs_handler)
+          end
           res[:indexes].map do |idx|
             QueryIndex.new do |index|
               index.name = idx[:name]
@@ -97,8 +99,10 @@ module Couchbase
         end
 
         @observability.record_operation(Observability::OP_QM_CREATE_INDEX, options.parent_span, self, :query) do |obs_handler|
-          @backend.collection_query_index_create(@bucket_name, @scope_name, @collection_name, index_name, fields, options.to_backend,
-                                                 obs_handler)
+          with_query_suboperation(obs_handler) do |query_obs_handler|
+            @backend.collection_query_index_create(@bucket_name, @scope_name, @collection_name, index_name, fields, options.to_backend,
+                                                   query_obs_handler)
+          end
         end
       end
 
@@ -122,7 +126,10 @@ module Couchbase
         end
 
         @observability.record_operation(Observability::OP_QM_CREATE_PRIMARY_INDEX, options.parent_span, self, :query) do |obs_handler|
-          @backend.collection_query_index_create_primary(@bucket_name, @scope_name, @collection_name, options.to_backend, obs_handler)
+          with_query_suboperation(obs_handler) do |query_obs_handler|
+            @backend.collection_query_index_create_primary(@bucket_name, @scope_name, @collection_name, options.to_backend,
+                                                           query_obs_handler)
+          end
         end
       end
 
@@ -147,7 +154,10 @@ module Couchbase
         end
 
         @observability.record_operation(Observability::OP_QM_DROP_INDEX, options.parent_span, self, :query) do |obs_handler|
-          @backend.collection_query_index_drop(@bucket_name, @scope_name, @collection_name, index_name, options.to_backend, obs_handler)
+          with_query_suboperation(obs_handler) do |query_obs_handler|
+            @backend.collection_query_index_drop(@bucket_name, @scope_name, @collection_name, index_name, options.to_backend,
+                                                 query_obs_handler)
+          end
         end
       end
 
@@ -171,7 +181,9 @@ module Couchbase
         end
 
         @observability.record_operation(Observability::OP_QM_DROP_PRIMARY_INDEX, options.parent_span, self, :query) do |obs_handler|
-          @backend.collection_query_index_drop_primary(@bucket_name, @scope_name, @collection_name, options.to_backend, obs_handler)
+          with_query_suboperation(obs_handler) do |query_obs_handler|
+            @backend.collection_query_index_drop_primary(@bucket_name, @scope_name, @collection_name, options.to_backend, query_obs_handler)
+          end
         end
       end
 
@@ -194,7 +206,10 @@ module Couchbase
         end
 
         @observability.record_operation(Observability::OP_QM_BUILD_DEFERRED_INDEXES, options.parent_span, self, :query) do |obs_handler|
-          @backend.collection_query_index_build_deferred(@bucket_name, @scope_name, @collection_name, options.to_backend, obs_handler)
+          with_query_suboperation(obs_handler) do |query_obs_handler|
+            @backend.collection_query_index_build_deferred(@bucket_name, @scope_name, @collection_name, options.to_backend,
+                                                           query_obs_handler)
+          end
         end
       end
 
@@ -240,6 +255,16 @@ module Couchbase
             interval_millis = 1000 if interval_millis > 1000
           end
           raise Error::UnambiguousTimeout, "Failed to find all indexes online within the allotted time" unless all_online
+        end
+      end
+
+      private
+
+      def with_query_suboperation(obs_handler)
+        @observability.record_tracing_suboperation(Observability::OP_QUERY, obs_handler, :query) do |query_obs_handler|
+          query_obs_handler.add_bucket_name(@bucket_name)
+          query_obs_handler.add_scope_name(@scope_name)
+          yield(query_obs_handler)
         end
       end
     end

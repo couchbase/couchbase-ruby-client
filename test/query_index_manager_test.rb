@@ -76,27 +76,45 @@ module Couchbase
       get_all_indexes_spans = @tracer.spans("manager_query_get_all_indexes")
 
       assert_equal 1, get_all_indexes_spans.size
-      assert_http_span(
+      assert_compound_http_span(
         env,
         get_all_indexes_spans.first,
         "manager_query_get_all_indexes",
         @parent_span,
         service: "query",
         bucket_name: @bucket_name,
-      )
+        child_count: 1,
+      ) do |query_span|
+        assert_http_span(
+          env,
+          query_span,
+          "query",
+          get_all_indexes_spans.first,
+          service: "query",
+        )
+      end
 
       create_index_spans = @tracer.spans("manager_query_create_index")
 
       assert_equal 2, create_index_spans.size
       create_index_spans.each do |span|
-        assert_http_span(
+        assert_compound_http_span(
           env,
           span,
           "manager_query_create_index",
           @parent_span,
           service: "query",
           bucket_name: @bucket_name,
-        )
+          child_count: 1,
+        ) do |query_span|
+          assert_http_span(
+            env,
+            query_span,
+            "query",
+            span,
+            service: "query",
+          )
+        end
       end
     end
 
@@ -145,40 +163,67 @@ module Couchbase
 
       assert_equal 4, get_all_indexes_root_spans.size
       get_all_indexes_root_spans.each do |span|
-        assert_http_span(
+        assert_compound_http_span(
           env,
           span,
           "manager_query_get_all_indexes",
           @parent_span,
           service: "query",
           bucket_name: @bucket_name,
-        )
+          child_count: 1,
+        ) do |query_span|
+          assert_http_span(
+            env,
+            query_span,
+            "query",
+            span,
+            service: "query",
+          )
+        end
       end
 
       create_primary_index_spans = @tracer.spans("manager_query_create_primary_index", parent: @parent_span)
 
       assert_equal 1, create_primary_index_spans.size
-      assert_http_span(
+      assert_compound_http_span(
         env,
         create_primary_index_spans.first,
         "manager_query_create_primary_index",
         @parent_span,
         service: "query",
         bucket_name: @bucket_name,
-      )
+        child_count: 1,
+      ) do |query_span|
+        assert_http_span(
+          env,
+          query_span,
+          "query",
+          create_primary_index_spans.first,
+          service: "query",
+        )
+      end
 
       create_index_spans = @tracer.spans("manager_query_create_index", parent: @parent_span)
 
       assert_equal 2, create_index_spans.size
       create_index_spans.each do |span|
-        assert_http_span(
+        assert_compound_http_span(
           env,
           span,
           "manager_query_create_index",
           @parent_span,
           service: "query",
           bucket_name: @bucket_name,
-        )
+          child_count: 1,
+        ) do |query_span|
+          assert_http_span(
+            env,
+            query_span,
+            "query",
+            span,
+            service: "query",
+          )
+        end
       end
 
       build_deferred_indexes_spans = @tracer.spans("manager_query_build_deferred_indexes", parent: @parent_span)
@@ -230,14 +275,23 @@ module Couchbase
           service: "query",
           bucket_name: @bucket_name,
         ) do |child_span|
-          assert_http_span(
+          assert_compound_http_span(
             env,
             child_span,
             "manager_query_get_all_indexes",
             span,
             service: "query",
             bucket_name: @bucket_name,
-          )
+            child_count: 1,
+          ) do |query_span|
+            assert_http_span(
+              env,
+              query_span,
+              "query",
+              child_span,
+              service: "query",
+            )
+          end
         end
       end
     end
