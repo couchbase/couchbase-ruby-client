@@ -41,6 +41,10 @@ module Couchbase
                           end
       end
 
+      def record_exception(exception)
+        @wrapped.record_exception(exception)
+      end
+
       def finish(end_timestamp: nil)
         @wrapped.finish(end_timestamp: end_timestamp)
       end

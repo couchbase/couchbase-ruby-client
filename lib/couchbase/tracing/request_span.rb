@@ -26,6 +26,10 @@ module Couchbase
         raise NotImplementedError, "The RequestSpan does not implement #status="
       end
 
+      def record_exception(_exception)
+        # Optional hook for tracers that support span exception events.
+      end
+
       def finish(end_timestamp: nil)
         raise NotImplementedError, "The RequestSpan does not implement #finish"
       end

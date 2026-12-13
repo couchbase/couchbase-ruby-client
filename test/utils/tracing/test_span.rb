@@ -25,6 +25,7 @@ module Couchbase
       attr_accessor :parent
       attr_accessor :children
       attr_accessor :status_code
+      attr_accessor :exceptions
 
       def initialize(name, parent: nil, start_timestamp: nil)
         super()
@@ -33,6 +34,7 @@ module Couchbase
         @parent = parent
         @attributes = {}
         @children = []
+        @exceptions = []
       end
 
       def set_attribute(key, value)
@@ -41,6 +43,10 @@ module Couchbase
 
       def status=(status_code)
         @status_code = status_code
+      end
+
+      def record_exception(exception)
+        @exceptions << exception
       end
 
       def finish(end_timestamp: nil)
