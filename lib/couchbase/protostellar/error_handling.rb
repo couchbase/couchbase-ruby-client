@@ -31,6 +31,14 @@ module Couchbase
       TYPE_URL_ERROR_INFO = "type.googleapis.com/google.rpc.ErrorInfo"
       TYPE_URL_BAD_REQUEST = "type.googleapis.com/google.rpc.BadRequest"
 
+      def self.timeout_error(message, request)
+        if request.idempotent
+          Couchbase::Error::UnambiguousTimeout.new(message, request.error_context)
+        else
+          Couchbase::Error::AmbiguousTimeout.new(message, request.error_context)
+        end
+      end
+
       def self.convert_rpc_status(rpc_status, request)
         handle_rpc_status(rpc_status, request, set_context: false).error
       end
@@ -177,14 +185,14 @@ module Couchbase
             end
 
           when Google::Rpc::Code::CANCELLED
-            RequestBehaviour.fail(Couchbase::Error::RequestCanceled.new(message, request.error_context))
+            if request.expired?
+              RequestBehaviour.fail(timeout_error(message, request))
+            else
+              RequestBehaviour.fail(Couchbase::Error::RequestCanceled.new(message, request.error_context))
+            end
 
           when Google::Rpc::Code::DEADLINE_EXCEEDED
-            if request.idempotent
-              RequestBehaviour.fail(Couchbase::Error::UnambiguousTimeout.new(message, request.error_context))
-            else
-              RequestBehaviour.fail(Couchbase::Error::AmbiguousTimeout.new(message, request.error_context))
-            end
+            RequestBehaviour.fail(timeout_error(message, request))
 
           when Google::Rpc::Code::INTERNAL
             RequestBehaviour.fail(Couchbase::Error::InternalServerFailure.new(message, request.error_context))

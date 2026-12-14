@@ -44,6 +44,7 @@ module Couchbase
         @rpc = rpc
         @timeout = timeout
         @deadline = nil
+        @deadline_mono = nil
         @proto_request = proto_request
         @idempotent = idempotent
         @retry_attempts = 0
@@ -55,9 +56,21 @@ module Couchbase
       def deadline
         if @deadline.nil?
           timeout_secs = 0.001 * Utils::Time.extract_duration(@timeout)
+          @deadline_mono = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout_secs
           @deadline = Time.now + timeout_secs
         end
         @deadline
+      end
+
+      def remaining_timeout_secs
+        return nil if @deadline_mono.nil?
+
+        @deadline_mono - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      end
+
+      def expired?
+        remaining = remaining_timeout_secs
+        !remaining.nil? && remaining <= 0
       end
 
       def add_retry_attempt(reason)

@@ -149,7 +149,16 @@ module Couchbase
           raise request_behaviour.error unless request_behaviour.error.nil?
 
           unless request_behaviour.retry_duration.nil?
-            sleep(0.001 * request_behaviour.retry_duration)
+            remaining_secs = request.remaining_timeout_secs
+            raise ErrorHandling.timeout_error(e.details, request) if remaining_secs && remaining_secs <= 0
+
+            sleep_secs = 0.001 * request_behaviour.retry_duration
+            if remaining_secs && sleep_secs >= remaining_secs
+              sleep(remaining_secs)
+              raise ErrorHandling.timeout_error(e.details, request)
+            end
+
+            sleep(sleep_secs)
             next
           end
         end
