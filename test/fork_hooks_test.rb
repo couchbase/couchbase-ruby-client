@@ -154,8 +154,11 @@ module Couchbase
       cluster = Cluster.connect(env.connection_string, env.username, env.password)
       collection = cluster.bucket(env.bucket).default_collection
       # Keep CoreScanResult alive across disconnect and fork so the child inherits its cluster_impl.
-      kept = [collection.scan(SamplingScan.new(1))]
-      kept.first.to_a
+      scan_result = collection.scan(SamplingScan.new(1))
+      kept = [scan_result.instance_variable_get(:@core_scan_result)]
+
+      assert_instance_of CoreScanResult, kept.first
+      scan_result.to_a
       cluster.disconnect
 
       pid = Process.fork do

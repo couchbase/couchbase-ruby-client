@@ -407,6 +407,125 @@ module Couchbase
       end
     end
 
+    def test_scan_results_closed_after_full_iteration
+      expected_ids = (0..9).map { |i| "#{@shared_prefix}-1#{i}" }
+      scan_result = @collection.scan(
+        PrefixScan.new("#{@shared_prefix}-1"),
+        Options::Scan.new(ids_only: true, mutation_state: @mutation_state),
+      )
+
+      refute_predicate scan_result, :closed?
+      validate_scan(scan_result, expected_ids, ids_only: true)
+
+      assert_predicate scan_result, :closed?
+      assert_nil scan_result.instance_variable_get(:@core_scan_result)
+      assert_nil scan_result.close
+      assert_predicate scan_result, :closed?
+    end
+
+    def test_scan_results_released_on_early_exit
+      scan_result = @collection.scan(
+        PrefixScan.new("#{@shared_prefix}-1"),
+        Options::Scan.new(ids_only: true, mutation_state: @mutation_state),
+      )
+      core_result = scan_result.instance_variable_get(:@core_scan_result)
+
+      refute_predicate scan_result, :closed?
+
+      seen = []
+      scan_result.each do |item|
+        seen << item.id
+        break if seen.size == 1
+      end
+
+      assert_equal 1, seen.size
+      assert_predicate scan_result, :closed?
+      assert_nil scan_result.instance_variable_get(:@core_scan_result)
+      assert_predicate core_result, :cancelled?
+
+      scan_result = @collection.scan(
+        PrefixScan.new("#{@shared_prefix}-1"),
+        Options::Scan.new(ids_only: true, mutation_state: @mutation_state),
+      )
+      core_result = scan_result.instance_variable_get(:@core_scan_result)
+      items = scan_result.first(3)
+
+      assert_equal 3, items.size
+      assert_predicate scan_result, :closed?
+      assert_nil scan_result.instance_variable_get(:@core_scan_result)
+      assert_predicate core_result, :cancelled?
+
+      scan_result = @collection.scan(
+        PrefixScan.new("#{@shared_prefix}-1"),
+        Options::Scan.new(ids_only: true, mutation_state: @mutation_state),
+      )
+      core_result = scan_result.instance_variable_get(:@core_scan_result)
+      seen = 0
+      assert_raises(RuntimeError) do
+        scan_result.each do |_item|
+          seen += 1
+          raise "stop scan" if seen == 1
+        end
+      end
+
+      assert_predicate scan_result, :closed?
+      assert_nil scan_result.instance_variable_get(:@core_scan_result)
+      assert_predicate core_result, :cancelled?
+    end
+
+    def test_scan_results_propagates_caller_stop_iteration
+      scan_result = @collection.scan(
+        PrefixScan.new("#{@shared_prefix}-1"),
+        Options::Scan.new(ids_only: true, mutation_state: @mutation_state),
+      )
+      core_result = scan_result.instance_variable_get(:@core_scan_result)
+      other = [:only_one].each
+      seen = []
+
+      assert_raises(StopIteration) do
+        scan_result.each do |item|
+          seen << [item.id, other.next]
+        end
+      end
+
+      assert_equal 1, seen.size
+      assert_predicate scan_result, :closed?
+      assert_nil scan_result.instance_variable_get(:@core_scan_result)
+      assert_predicate core_result, :cancelled?
+    end
+
+    def test_scan_results_explicit_close
+      scan_result = @collection.scan(
+        PrefixScan.new("#{@shared_prefix}-1"),
+        Options::Scan.new(ids_only: true, mutation_state: @mutation_state),
+      )
+      core_result = scan_result.instance_variable_get(:@core_scan_result)
+
+      refute_predicate scan_result, :closed?
+      assert_nil scan_result.close
+      assert_predicate scan_result, :closed?
+      assert_nil scan_result.instance_variable_get(:@core_scan_result)
+      assert_predicate core_result, :cancelled?
+      assert_nil scan_result.close
+      assert_empty scan_result.to_a
+    end
+
+    def test_closed_scan_results_releases_core_scan_result_for_gc
+      scan_result, core_ref = Thread.new do # rubocop:disable ThreadSafety/NewThread
+        Thread.current.report_on_exception = false
+        res = @collection.scan(
+          PrefixScan.new("#{@shared_prefix}-1"),
+          Options::Scan.new(ids_only: true, mutation_state: @mutation_state),
+        )
+        ref = WeakRef.new(res.instance_variable_get(:@core_scan_result))
+        res.close
+        [res, ref]
+      end.value
+
+      assert_collected(core_ref)
+      assert_predicate scan_result, :closed?
+    end
+
     private
 
     # Runs on its own thread so that no stale reference is left on the caller's machine stack,
