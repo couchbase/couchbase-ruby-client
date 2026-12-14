@@ -25,7 +25,7 @@ module Couchbase
     WAITABLE_SERVICES = [:kv, :query, :analytics, :search, :views, :eventing].freeze
 
     def setup
-      skip("#{name}: The #{Couchbase::Protostellar::NAME} protocol does not support wait_until_ready") if env.protostellar?
+      skip("#{name}: tests classic-only wait_until_ready behavior") if env.protostellar?
 
       connect
     end
@@ -185,9 +185,35 @@ module Couchbase
       disconnect
     end
 
-    def test_not_supported
-      assert_raises(Error::FeatureNotAvailable) { @cluster.wait_until_ready(WaitUntilReadyTest::TIMEOUT) }
-      assert_raises(Error::FeatureNotAvailable) { @cluster.bucket(env.bucket).wait_until_ready(WaitUntilReadyTest::TIMEOUT) }
+    def test_cluster_wait_until_ready
+      assert_nil @cluster.wait_until_ready(WaitUntilReadyTest::TIMEOUT)
+      assert_nil @cluster.wait_until_ready(
+        WaitUntilReadyTest::TIMEOUT,
+        Options::WaitUntilReady.new(desired_state: :online, service_types: [:kv, :query]),
+      )
+    end
+
+    def test_bucket_wait_until_ready
+      bucket = @cluster.bucket(env.bucket)
+
+      assert_nil bucket.wait_until_ready(WaitUntilReadyTest::TIMEOUT)
+      assert_nil bucket.wait_until_ready(
+        WaitUntilReadyTest::TIMEOUT,
+        Options::WaitUntilReady.new(desired_state: :degraded, service_types: [:kv]),
+      )
+    end
+
+    def test_zero_timeout
+      assert_raises(Error::UnambiguousTimeout) { @cluster.wait_until_ready(0) }
+    end
+
+    def test_closed_cluster
+      cluster = @cluster
+      bucket = cluster.bucket(env.bucket)
+      disconnect
+
+      assert_raises(Error::ClusterClosed) { cluster.wait_until_ready(WaitUntilReadyTest::TIMEOUT) }
+      assert_raises(Error::ClusterClosed) { bucket.wait_until_ready(WaitUntilReadyTest::TIMEOUT) }
     end
   end
 end

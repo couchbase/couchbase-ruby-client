@@ -180,8 +180,8 @@ module Couchbase
         raise Couchbase::Error::FeatureNotAvailable, "The #{Protostellar::NAME} protocol does not support ping"
       end
 
-      def wait_until_ready(_timeout, _options = Options::WaitUntilReady::DEFAULT)
-        raise Couchbase::Error::FeatureNotAvailable, "The #{Protostellar::NAME} protocol does not support wait_until_ready"
+      def wait_until_ready(timeout, options = Options::WaitUntilReady::DEFAULT)
+        @client.wait_until_ready(timeout, options)
       end
 
       def search_indexes

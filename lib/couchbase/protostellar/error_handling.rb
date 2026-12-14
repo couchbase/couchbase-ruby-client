@@ -51,7 +51,8 @@ module Couchbase
         request.context[:server] = rpc_status.message
 
         unless detail_block[:precondition_failure].nil?
-          request.context[:precondition_violation] = detail_block[:precondition_failure].violations[0].type
+          violation_type = precondition_violation_type(detail_block)
+          request.context[:precondition_violation] = violation_type unless violation_type.nil?
         end
 
         unless detail_block[:resource_info].nil?
@@ -101,7 +102,7 @@ module Couchbase
         behaviour =
           case rpc_status.code
           when Google::Rpc::Code::NOT_FOUND
-            case detail_block[:resource_info].resource_type
+            case detail_block[:resource_info]&.resource_type
             when "document"
               RequestBehaviour.fail(Couchbase::Error::DocumentNotFound.new(message, request.error_context))
             when "queryindex", "searchindex"
@@ -117,7 +118,7 @@ module Couchbase
             end
 
           when Google::Rpc::Code::ALREADY_EXISTS
-            case detail_block[:resource_info].resource_type
+            case detail_block[:resource_info]&.resource_type
             when "document"
               RequestBehaviour.fail(Couchbase::Error::DocumentExists.new(message, request.error_context))
             when "queryindex", "searchindex"
@@ -136,13 +137,13 @@ module Couchbase
             RequestBehaviour.fail(Couchbase::Error::InvalidArgument.new(message, request.error_context))
 
           when Google::Rpc::Code::ABORTED
-            case detail_block[:error_info].reason
+            case detail_block[:error_info]&.reason
             when "CAS_MISMATCH"
               RequestBehaviour.fail(Couchbase::Error::CasMismatch.new(message, request.error_context))
             end
 
           when Google::Rpc::Code::FAILED_PRECONDITION
-            case detail_block[:precondition_failure].violations[0].type
+            case precondition_violation_type(detail_block)
             when "LOCKED"
               Retry::Orchestrator.maybe_retry(request, Retry::Reason::KV_LOCKED,
                                               Couchbase::Error::DocumentLocked.new(message, request.error_context))
@@ -169,7 +170,7 @@ module Couchbase
             RequestBehaviour.fail(Couchbase::Error::AuthenticationFailure.new(message, request.error_context))
 
           when Google::Rpc::Code::PERMISSION_DENIED
-            if detail_block[:resource_info].resource_type == "user"
+            if detail_block[:resource_info]&.resource_type == "user"
               RequestBehaviour.fail(Couchbase::Error::AuthenticationFailure.new(message, request.error_context))
             else
               RequestBehaviour.fail(Couchbase::Error::PermissionDenied.new(message, request.error_context))
@@ -201,6 +202,14 @@ module Couchbase
           behaviour
         end
       end
+
+      def self.precondition_violation_type(detail_block)
+        failure = detail_block[:precondition_failure]
+        return nil if failure.nil?
+
+        failure.violations.first&.type
+      end
+      private_class_method :precondition_violation_type
     end
   end
 end
