@@ -157,6 +157,7 @@ module FIT
           Couchbase::Error::DeltaInvalid => 122,
           Couchbase::Error::PathExists => 123,
           Couchbase::Error::XattrUnknownMacro => 124,
+          Couchbase::Error::DocumentTooDeep => 125,
           Couchbase::Error::XattrInvalidKeyCombo => 126,
           Couchbase::Error::XattrUnknownVirtualAttribute => 127,
           Couchbase::Error::XattrCannotModifyVirtualAttribute => 128,

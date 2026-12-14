@@ -269,6 +269,10 @@ module Couchbase
     class PathInvalid < CouchbaseError
     end
 
+    # Subdocument exception thrown when the document has too many nested levels to parse.
+    class DocumentTooDeep < CouchbaseError
+    end
+
     # Subdocument exception thrown when path is too deep to parse. Depth of a path is determined by how many components
     # (or levels) it contains.
     #
