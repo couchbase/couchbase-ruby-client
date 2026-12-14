@@ -55,6 +55,16 @@ class OptionsTest < Minitest::Test
     end
   end
 
+  def test_query_and_analytics_accept_positional_and_named_parameters
+    [Couchbase::Options::Analytics, Couchbase::Options::Query].each do |klass|
+      options = klass.new(positional_parameters: ["bar"], named_parameters: {"x" => "foo"})
+      backend = options.to_backend
+
+      assert_equal(['"bar"'], backend[:positional_parameters], klass.name)
+      assert_equal({"x" => '"foo"'}, backend[:named_parameters], klass.name)
+    end
+  end
+
   def test_cluster_orphan_reporting_options
     defaults = Couchbase::Options::Cluster.new.to_backend
 
