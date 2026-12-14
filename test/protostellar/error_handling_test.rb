@@ -41,7 +41,7 @@ module Couchbase
         "NOT_LOCKED" => Couchbase::Error::DocumentNotLocked,
         "VALUE_OUT_OF_RANGE" => Couchbase::Error::ValueInvalid,
         "PATH_VALUE_OUT_OF_RANGE" => Couchbase::Error::NumberTooBig,
-        "DOC_TOO_DEEP" => Couchbase::Error::PathTooDeep,
+        "DOC_TOO_DEEP" => Couchbase::Error::DocumentTooDeep,
       }.each do |type, error_class|
         define_method(:"test_precondition_#{type.downcase}") do
           assert_instance_of error_class, ErrorHandling.convert_rpc_status(precondition_failure(type), @request)

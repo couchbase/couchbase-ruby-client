@@ -70,6 +70,7 @@ VALUE eDocumentNotFound;
 VALUE eDocumentNotLocked;
 VALUE eDocumentNotJson;
 VALUE eDocumentNotFoundOnReplica;
+VALUE eDocumentTooDeep;
 VALUE eDurabilityAmbiguous;
 VALUE eDurabilityImpossible;
 VALUE eDurabilityLevelNotAvailable;
@@ -238,6 +239,7 @@ init_exceptions(VALUE mCouchbase)
     rb_define_class_under(mError, "DocumentNotFoundOnReplica", eDocumentNotFound);
   eDocumentNotLocked = rb_define_class_under(mError, "DocumentNotLocked", eCouchbaseError);
   eDocumentNotJson = rb_define_class_under(mError, "DocumentNotJson", eCouchbaseError);
+  eDocumentTooDeep = rb_define_class_under(mError, "DocumentTooDeep", eCouchbaseError);
   eDurabilityAmbiguous = rb_define_class_under(mError, "DurabilityAmbiguous", eCouchbaseError);
   eDurabilityImpossible = rb_define_class_under(mError, "DurabilityImpossible", eCouchbaseError);
   eDurabilityLevelNotAvailable =
@@ -469,6 +471,9 @@ cb_map_error_code(std::error_code ec, const std::string& message, bool include_e
 
       case errc::key_value::path_too_deep:
         return cb_exc_new(ePathTooDeep, what);
+
+      case errc::key_value::document_too_deep:
+        return cb_exc_new(eDocumentTooDeep, what);
 
       case errc::key_value::value_too_deep:
         return cb_exc_new(eValueTooDeep, what);

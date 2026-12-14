@@ -150,7 +150,7 @@ module Couchbase
             when "NOT_LOCKED"
               RequestBehaviour.fail(Couchbase::Error::DocumentNotLocked.new(message, request.error_context))
             when "DOC_TOO_DEEP"
-              RequestBehaviour.fail(Couchbase::Error::PathTooDeep.new(message, request.error_context))
+              RequestBehaviour.fail(Couchbase::Error::DocumentTooDeep.new(message, request.error_context))
             when "DOC_NOT_JSON"
               RequestBehaviour.fail(Couchbase::Error::DocumentNotJson.new(message, request.error_context))
             when "PATH_MISMATCH"
