@@ -370,13 +370,31 @@ module Couchbase
         @obs_handler = obs_handler
       end
 
+      # @return [Boolean] true if the scan has been released
+      def closed?
+        @core_scan_result.nil?
+      end
+
+      # Cancels any remaining server-side scan activity and releases the scan.
+      #
+      # Idempotent and safe to call after iteration completes.
+      #
+      # @return [nil]
+      def close
+        release_scan(cancel: true)
+        nil
+      rescue StandardError
+        nil
+      end
+
       def each
         return enum_for(:each) unless block_given?
+        return self if closed?
 
         error = nil
         completed = false
         begin
-          until (resp = @core_scan_result.next_item).nil?
+          until (core_scan_result = @core_scan_result).nil? || (resp = core_scan_result.next_item).nil?
             if resp[:id_only]
               yield ScanResult.new(
                 id: resp[:id],
@@ -396,24 +414,39 @@ module Couchbase
             end
           end
           completed = true
+          self
         rescue Exception => e # rubocop:disable Lint/RescueException
           error = e
           raise
         ensure
-          @core_scan_result.cancel unless completed || @core_scan_result.cancelled?
-          finish_observability(error)
+          release_scan(cancel: !completed, error: error)
         end
       end
 
       private
 
-      def finish_observability(error = nil)
+      def release_scan(cancel:, error: nil)
+        core_scan_result = @core_scan_result
+        @core_scan_result = nil
+        return if core_scan_result.nil?
+
+        begin
+          core_scan_result.cancel if cancel && !core_scan_result.cancelled?
+        rescue Exception => e # rubocop:disable Lint/RescueException
+          error ||= e
+          raise
+        ensure
+          finish_observability(core_scan_result, error)
+        end
+      end
+
+      def finish_observability(core_scan_result, error = nil)
         return if @obs_handler.nil?
 
         obs_handler = @obs_handler
         @obs_handler = nil
         begin
-          @core_scan_result.finish_tracing(obs_handler)
+          core_scan_result.finish_tracing(obs_handler)
         rescue Exception => e # rubocop:disable Lint/RescueException
           error ||= e
           raise
