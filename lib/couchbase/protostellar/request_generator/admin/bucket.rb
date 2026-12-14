@@ -95,7 +95,7 @@ module Couchbase
               s[:replica_indexes] = settings.replica_indexes unless settings.replica_indexes.nil?
             end
 
-            s[:ram_quota_mb] = settings.ram_quota_mb unless settings.ram_quota_mb.nil?
+            s[:ram_quota_mb] = settings.ram_quota_mb if !settings.ram_quota_mb.nil? && (create || !settings.ram_quota_mb.zero?)
             s[:num_replicas] = settings.num_replicas unless settings.num_replicas.nil?
             s[:flush_enabled] = settings.flush_enabled unless settings.flush_enabled.nil?
             s[:eviction_mode] = EVICTION_MODE_MAP[settings.eviction_policy] unless settings.eviction_policy.nil?

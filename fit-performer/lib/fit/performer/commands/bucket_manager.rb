@@ -61,7 +61,7 @@ module FIT
           Couchbase::Management::BucketSettings.new do |s|
             s.name = proto_settings.name
             s.flush_enabled = proto_settings.flush_enabled if proto_settings.has_flush_enabled?
-            s.ram_quota_mb = proto_settings.ram_quota_MB
+            s.ram_quota_mb = proto_settings.ram_quota_MB unless proto_settings.ram_quota_MB.zero?
             s.num_replicas = proto_settings.num_replicas if proto_settings.has_num_replicas?
             s.replica_indexes = proto_settings.replica_indexes if proto_settings.has_replica_indexes?
             s.bucket_type = proto_settings.bucket_type.downcase if proto_settings.has_bucket_type?
