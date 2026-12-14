@@ -1525,6 +1525,31 @@ module Couchbase
                                             LookupInSpec.get("answer"),
                                           ], options)
       end
+
+      fallback_all = @collection.lookup_in_all_replicas(
+        doc_id,
+        [LookupInSpec.get("answer")],
+        Options::LookupInAllReplicas(read_preference: :selected_server_group_or_all_available),
+      )
+
+      refute_empty fallback_all
+      assert_equal 42, fallback_all.first.content(0)
+
+      fallback_any = @collection.lookup_in_any_replica(
+        doc_id,
+        [LookupInSpec.get("answer")],
+        Options::LookupInAnyReplica(read_preference: :selected_server_group_or_all_available),
+      )
+
+      assert_equal 42, fallback_any.content(0)
+
+      assert_raises(ArgumentError) do
+        @collection.lookup_in_any_replica(
+          doc_id,
+          [LookupInSpec.get("answer")],
+          Options::LookupInAnyReplica(read_preference: :invalid_preference),
+        )
+      end
     end
 
     def test_lookup_in_path_invalid

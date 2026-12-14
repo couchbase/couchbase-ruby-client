@@ -252,6 +252,7 @@ module Couchbase
       # @param [Symbol] read_preference decides how the replica nodes will be selected.
       #  +:no_preference+:: no preference and will select any available replica. This is the default
       #  +:selected_server_group+:: restrict to nodes in {Cluster#preferred_server_group}
+      #  +:selected_server_group_or_all_available+:: prefer nodes in {Cluster#preferred_server_group}, falling back to all available nodes
       #
       # @param [Integer, #in_milliseconds, nil] timeout
       # @param [Symbol, nil] retry_strategy ignored by this operation
@@ -294,6 +295,7 @@ module Couchbase
       # @param [Symbol] read_preference decides how the replica nodes will be selected.
       #  +:no_preference+:: no preference and will select any available replica. This is the default
       #  +:selected_server_group+:: restrict to nodes in {Cluster#preferred_server_group}
+      #  +:selected_server_group_or_all_available+:: prefer nodes in {Cluster#preferred_server_group}, falling back to all available nodes
       #
       # @param [Integer, #in_milliseconds, nil] timeout
       # @param [Symbol, nil] retry_strategy ignored by this operation
@@ -1110,6 +1112,7 @@ module Couchbase
       # @param [Symbol] read_preference decides how the replica nodes will be selected.
       #  +:no_preference+:: no preference and will select any available replica. This is the default
       #  +:selected_server_group+:: restrict to nodes in {Cluster#preferred_server_group}
+      #  +:selected_server_group_or_all_available+:: prefer nodes in {Cluster#preferred_server_group}, falling back to all available nodes
       #
       # @param [Integer, #in_milliseconds, nil] timeout
       # @param [Symbol, nil] retry_strategy ignored by this operation
@@ -1156,6 +1159,7 @@ module Couchbase
       # @param [Symbol] read_preference decides how the replica nodes will be selected.
       #  +:no_preference+:: no preference and will select any available replica. This is the default
       #  +:selected_server_group+:: restrict to nodes in {Cluster#preferred_server_group}
+      #  +:selected_server_group_or_all_available+:: prefer nodes in {Cluster#preferred_server_group}, falling back to all available nodes
       #
       # @param [Integer, #in_milliseconds, nil] timeout
       # @param [Symbol, nil] retry_strategy ignored by this operation

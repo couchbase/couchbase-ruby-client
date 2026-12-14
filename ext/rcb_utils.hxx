@@ -387,6 +387,8 @@ cb_extract_read_preference(Request& req, VALUE options)
       req.read_preference = couchbase::read_preference::no_preference;
     } else if (mode == rb_intern("selected_server_group")) {
       req.read_preference = couchbase::read_preference::selected_server_group;
+    } else if (mode == rb_intern("selected_server_group_or_all_available")) {
+      req.read_preference = couchbase::read_preference::selected_server_group_or_all_available;
     } else {
       throw ruby_exception(rb_eArgError,
                            cb_sprintf("unexpected read_preference, given %+" PRIsVALUE, val));
