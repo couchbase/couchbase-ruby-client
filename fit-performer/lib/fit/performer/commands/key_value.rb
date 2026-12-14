@@ -39,6 +39,7 @@ require_relative 'key_value/increment_command'
 require_relative 'key_value/decrement_command'
 require_relative 'key_value/get_any_replica_command'
 require_relative 'key_value/get_all_replicas_command'
+require_relative 'key_value/get_replica_command'
 
 module FIT
   module Performer
@@ -46,7 +47,7 @@ module FIT
       module KeyValue # rubocop:disable Metrics/ModuleLength
         SUPPORTED_COMMANDS = [
           :lookup_in, :lookup_in_all_replicas, :lookup_in_any_replica, :get_and_lock, :unlock, :get_and_touch,
-          :exists, :touch, :binary, :mutate_in, :get_any_replica, :get_all_replicas
+          :exists, :touch, :binary, :mutate_in, :get_any_replica, :get_all_replicas, :get_replica
         ].freeze
 
         def self.build_command(raw_kv_cmd, kv_cmd_type, cluster, global_counters, cmd_kwargs)
@@ -123,6 +124,12 @@ module FIT
               stream_config: raw_kv_cmd.stream_config,
             })
             GetAllReplicasCommand.create_command(**cmd_kwargs)
+          when :get_replica
+            cmd_kwargs.update({
+              strategy: get_replica_strategy(raw_kv_cmd.strategy),
+              content_as: raw_kv_cmd.content_as,
+            })
+            GetReplicaCommand.create_command(**cmd_kwargs)
           else
             raise PerformerError, "KV command type `#{kv_cmd_type}` not supported"
           end
@@ -299,6 +306,21 @@ module FIT
 
         def self.get_mutate_in_values(proto_contents)
           proto_contents.map { |proto_content| get_mutate_in_value(proto_content) }
+        end
+
+        def self.get_replica_strategy(proto_strategy)
+          case proto_strategy.strategy
+          when :from_index
+            from_index = proto_strategy.from_index
+            index = from_index.index.downcase
+            if from_index.has_options? && from_index.options.has_wrap?
+              Couchbase::GetReplicaStrategy.from_index(index, wrap: from_index.options.wrap)
+            else
+              Couchbase::GetReplicaStrategy.from_index(index)
+            end
+          else
+            raise PerformerError, "GetReplicaStrategy type `#{proto_strategy.strategy}` not supported"
+          end
         end
       end
     end
