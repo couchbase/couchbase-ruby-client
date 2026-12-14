@@ -52,6 +52,33 @@ module Couchbase
         assert_instance_of Couchbase::Error::CouchbaseError,
                            ErrorHandling.convert_rpc_status(precondition_failure("SOMETHING_NEW"), @request)
       end
+
+      def test_cancelled_before_deadline_returns_request_canceled
+        req = RequestGenerator::KV.new("default", "_default", "_default")
+                                  .get_request("a_key", Couchbase::Options::Get.new(timeout: 5_000))
+        req.deadline
+        status = Google::Rpc::Status.new(code: Google::Rpc::Code::CANCELLED, message: "cancelled")
+
+        assert_instance_of Couchbase::Error::RequestCanceled, ErrorHandling.convert_rpc_status(status, req)
+      end
+
+      def test_cancelled_after_deadline_returns_unambiguous_timeout_for_idempotent_request
+        req = RequestGenerator::KV.new("default", "_default", "_default")
+                                  .get_request("a_key", Couchbase::Options::Get.new(timeout: 0))
+        req.deadline
+        status = Google::Rpc::Status.new(code: Google::Rpc::Code::CANCELLED, message: "Stream removed (RST_STREAM)")
+
+        assert_instance_of Couchbase::Error::UnambiguousTimeout, ErrorHandling.convert_rpc_status(status, req)
+      end
+
+      def test_cancelled_after_deadline_returns_ambiguous_timeout_for_non_idempotent_request
+        req = RequestGenerator::KV.new("default", "_default", "_default")
+                                  .insert_request("a_key", {}, Couchbase::Options::Insert.new(timeout: 0))
+        req.deadline
+        status = Google::Rpc::Status.new(code: Google::Rpc::Code::CANCELLED, message: "Stream removed (RST_STREAM)")
+
+        assert_instance_of Couchbase::Error::AmbiguousTimeout, ErrorHandling.convert_rpc_status(status, req)
+      end
     end
   end
 end
