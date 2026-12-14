@@ -22,6 +22,9 @@ module Couchbase
   module Protostellar
     # @api private
     class ConnectOptions
+      # SDK-RFC 77 requires a 25 MiB receive limit so 20 MiB Couchbase values fit in one gRPC message.
+      MAX_RECEIVE_MESSAGE_LENGTH = 25 * 1024 * 1024
+
       attr_reader :timeouts
 
       def initialize(timeouts: Timeouts.new,
@@ -56,7 +59,9 @@ module Couchbase
       end
 
       def grpc_channel_args
-        {}
+        {
+          "grpc.max_receive_message_length" => MAX_RECEIVE_MESSAGE_LENGTH,
+        }
       end
     end
   end
