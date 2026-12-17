@@ -411,6 +411,16 @@ init_logger()
   }
 }
 
+void
+warn_if_logging_disabled()
+{
+  core::logger::warn_if_logging_disabled(
+    "couchbase-ruby-client: SDK logging is not enabled. Couchbase Support can diagnose issues more "
+    "easily with SDK logs. Call Couchbase.set_logger() before Couchbase::Cluster.connect, or leave "
+    "the built-in logger enabled. See "
+    "https://docs.couchbase.com/ruby-sdk/current/howtos/collecting-information-and-logging.html");
+}
+
 int
 try_flush_logger()
 {
