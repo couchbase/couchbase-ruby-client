@@ -45,7 +45,7 @@ jobs:
         id: build_gem
         run: |
           COMMITS_SINCE_LAST_TAG=$(git describe --tags --always --long | awk -F '-' '{print $2}')
-          ruby bin/jenkins/patch-version.rb ${COMMITS_SINCE_LAST_TAG}
+          ruby bin/jenkins/patch-version.rb "${COMMITS_SINCE_LAST_TAG}"
           echo "build_number=${COMMITS_SINCE_LAST_TAG}" >> "$GITHUB_OUTPUT"
           GEM_VERSION=$(ruby -r ./lib/couchbase/version.rb -e "puts Couchbase::VERSION[:sdk]")
           echo "gem_version=${GEM_VERSION}" >> "$GITHUB_OUTPUT"
@@ -801,8 +801,8 @@ jobs:
           COUCHBASE_GEM_PATH=$(realpath "couchbase-${GEM_VERSION}"-*.gem)
           COUCHBASE_OPENTELEMETRY_GEM_PATH=$(realpath "couchbase-opentelemetry-${OTEL_GEM_VERSION}.gem")
           mkdir -p local-gem-repo/gems
-          mv ${COUCHBASE_GEM_PATH} local-gem-repo/gems
-          mv ${COUCHBASE_OPENTELEMETRY_GEM_PATH} local-gem-repo/gems
+          mv "${COUCHBASE_GEM_PATH}" local-gem-repo/gems
+          mv "${COUCHBASE_OPENTELEMETRY_GEM_PATH}" local-gem-repo/gems
           GEM_REPO_PATH=$(realpath local-gem-repo)
           gem generate_index --directory local-gem-repo
           ruby -i.bak -pe "gsub(/gemspec$/, 'gem \"couchbase\", source: \"file://${GEM_REPO_PATH}\"')" Gemfile
@@ -885,8 +885,8 @@ jobs:
           COUCHBASE_GEM_PATH=$(realpath "couchbase-${GEM_VERSION}"-*.gem)
           COUCHBASE_OPENTELEMETRY_GEM_PATH=$(realpath "couchbase-opentelemetry-${OTEL_GEM_VERSION}.gem")
           mkdir -p local-gem-repo/gems
-          mv ${COUCHBASE_GEM_PATH} local-gem-repo/gems
-          mv ${COUCHBASE_OPENTELEMETRY_GEM_PATH} local-gem-repo/gems
+          mv "${COUCHBASE_GEM_PATH}" local-gem-repo/gems
+          mv "${COUCHBASE_OPENTELEMETRY_GEM_PATH}" local-gem-repo/gems
           GEM_REPO_PATH=$(realpath local-gem-repo)
           gem generate_index --directory local-gem-repo
           ruby -i.bak -pe "gsub(/gemspec$/, 'gem \"couchbase\", source: \"file://${GEM_REPO_PATH}\"')" Gemfile
@@ -977,8 +977,8 @@ jobs:
           COUCHBASE_GEM_PATH=$(realpath "couchbase-${GEM_VERSION}"-*.gem)
           COUCHBASE_OPENTELEMETRY_GEM_PATH=$(realpath "couchbase-opentelemetry-${OTEL_GEM_VERSION}.gem")
           mkdir -p local-gem-repo/gems
-          mv ${COUCHBASE_GEM_PATH} local-gem-repo/gems
-          mv ${COUCHBASE_OPENTELEMETRY_GEM_PATH} local-gem-repo/gems
+          mv "${COUCHBASE_GEM_PATH}" local-gem-repo/gems
+          mv "${COUCHBASE_OPENTELEMETRY_GEM_PATH}" local-gem-repo/gems
           GEM_REPO_PATH=$(realpath local-gem-repo)
           gem generate_index --directory local-gem-repo
           ruby -i.bak -pe "gsub(/gemspec$/, 'gem \"couchbase\", source: \"file://${GEM_REPO_PATH}\"')" Gemfile
@@ -1091,8 +1091,8 @@ jobs:
           COUCHBASE_GEM_PATH=$(realpath "couchbase-${GEM_VERSION}"-*.gem)
           COUCHBASE_OPENTELEMETRY_GEM_PATH=$(realpath "couchbase-opentelemetry-${OTEL_GEM_VERSION}.gem")
           mkdir -p local-gem-repo/gems
-          mv ${COUCHBASE_GEM_PATH} local-gem-repo/gems
-          mv ${COUCHBASE_OPENTELEMETRY_GEM_PATH} local-gem-repo/gems
+          mv "${COUCHBASE_GEM_PATH}" local-gem-repo/gems
+          mv "${COUCHBASE_OPENTELEMETRY_GEM_PATH}" local-gem-repo/gems
           GEM_REPO_PATH=$(realpath local-gem-repo)
           gem generate_index --directory local-gem-repo
           ruby -i.bak -pe "gsub(/gemspec$/, 'gem \"couchbase\", source: \"file://${GEM_REPO_PATH}\"')" Gemfile
@@ -1200,8 +1200,8 @@ jobs:
           COUCHBASE_GEM_PATH=$(realpath "couchbase-${GEM_VERSION}"-*.gem)
           COUCHBASE_OPENTELEMETRY_GEM_PATH=$(realpath "couchbase-opentelemetry-${OTEL_GEM_VERSION}.gem")
           mkdir -p local-gem-repo/gems
-          mv ${COUCHBASE_GEM_PATH} local-gem-repo/gems
-          mv ${COUCHBASE_OPENTELEMETRY_GEM_PATH} local-gem-repo/gems
+          mv "${COUCHBASE_GEM_PATH}" local-gem-repo/gems
+          mv "${COUCHBASE_OPENTELEMETRY_GEM_PATH}" local-gem-repo/gems
           GEM_REPO_PATH=$(realpath local-gem-repo)
           gem generate_index --directory local-gem-repo
           ruby -i.bak -pe "gsub(/gemspec$/, 'gem \"couchbase\", source: \"file://${GEM_REPO_PATH}\"')" Gemfile
