@@ -1,0 +1,46 @@
+# Provisions the ephemeral GitHub Actions environment for Copilot code review
+# (independent of Copilot cloud agent). Initializes git submodules declared in
+# .gitmodules so reviews can inspect ext/couchbase/, and installs cached Ruby
+# dependencies so reviews can run standalone require checks, YARD, and pure-Ruby
+# unit tests.
+#
+# GitHub requires the job to be named `copilot-setup-steps` and applies changes
+# only after this file is merged to the default branch.
+# Docs: https://docs.github.com/en/copilot/how-tos/use-copilot-agents/request-a-code-review/use-code-review#customizing-copilot-code-reviews-environment
+
+name: copilot-code-review
+
+permissions: {}
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore:
+      - 'gh-readonly-queue/**'
+    paths:
+      - .github/workflows/copilot-code-review.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-code-review.yml
+
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      # Ensures submodules are initialized if Copilot wraps or overrides checkout options.
+      - name: Ensure submodules are initialized
+        run: git submodule update --init --recursive
+      - name: Set up Ruby and Bundler cache
+        timeout-minutes: 10
+        uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+        with:
+          ruby-version: 3.4
+          bundler-cache: true # zizmor: ignore[cache-poisoning]
