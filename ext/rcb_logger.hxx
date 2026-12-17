@@ -30,6 +30,11 @@ install_terminate_handler();
 void
 init_logger();
 
+// Writes a one-time Ruby warning to stderr when no core logger is installed. Call before
+// couchbase::cluster::connect() so the warning names the Ruby SDK API.
+void
+warn_if_logging_disabled();
+
 void
 flush_logger();
 

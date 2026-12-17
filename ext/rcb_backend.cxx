@@ -543,6 +543,8 @@ cb_Backend_open(VALUE self, VALUE connstr, VALUE credentials, VALUE options)
     auto cluster_options =
       initialize_cluster_options(parsed_connection_string, credentials, options);
 
+    warn_if_logging_disabled();
+
     auto promise =
       std::make_shared<std::promise<std::pair<couchbase::error, couchbase::cluster>>>();
     auto f = promise->get_future();

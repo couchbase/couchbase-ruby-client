@@ -65,6 +65,11 @@ module Couchbase
   # @example Specify custom logger and limit core messages to debug level
   #   Couchbase.set_logger(Logger.new(STDERR), level: :debug)
   #
+  # @note {Cluster.connect} writes a one-time warning to +stderr+ when no SDK logger is installed.
+  #   This happens after +set_logger(nil)+, after +set_logger(logger, level: :off)+, or with
+  #   +COUCHBASE_BACKEND_DONT_USE_BUILTIN_LOGGER+ set. To silence log output without triggering
+  #   the warning, keep a logger installed and set {::log_level=} to +:off+.
+  #
   # @since 3.4.0
   def self.set_logger(logger, adapter_class: nil, verbose: false, level: :info)
     @logger = logger # rubocop:disable ThreadSafety/ClassInstanceVariable
