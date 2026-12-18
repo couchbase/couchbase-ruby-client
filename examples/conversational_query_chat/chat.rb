@@ -239,11 +239,19 @@ module ConversationalQueryChatDemo
     end
 
     def validate!(config)
+      validate_connection_string!(config.connection_string)
       validate_credentials!(config)
       validate_positive_integer!("--output-token-limit", config.output_token_limit)
       validate_positive_integer!("--timeout", config.timeout)
       validate_positive_integer!("--inactivity-timeout", config.inactivity_timeout)
       config.keyspace_specs.each { |spec| self.class.parse_keyspace_tuple(spec) }
+    end
+
+    def validate_connection_string!(connection_string)
+      return unless connection_string.match?(/:\/\/[^\/@]+@/)
+
+      raise CLIError,
+            "Connection string must not embed credentials; use --username/--password or CB_USERNAME/CB_PASSWORD instead"
     end
 
     def validate_credentials!(config)
@@ -742,14 +750,17 @@ module ConversationalQueryChatDemo
         return
       end
 
+      _, previous_owner = Formatting.handle_id_and_owner(@chat.handle)
+      resumed = false
       begin
         @chat.resume(Couchbase::Options::ConversationalResume(timeout: @config.timeout))
+        resumed = true
         chat_id, = Formatting.handle_id_and_owner(@chat.handle)
         @output.puts "Chat #{chat_id} resumed."
       ensure
-        # The SDK updates the handle owner as soon as a Query node activates the chat, even if resume times out.
-        _, owner = Formatting.handle_id_and_owner(@chat.handle)
-        @state = :live if owner
+        # A timeout after activation assigns a new handle owner; a failed resume that clears or leaves a stale owner stays paused.
+        _, current_owner = Formatting.handle_id_and_owner(@chat.handle)
+        @state = resumed || (current_owner && current_owner != previous_owner) ? :live : :paused
         persist_handle_if_configured
       end
     end
