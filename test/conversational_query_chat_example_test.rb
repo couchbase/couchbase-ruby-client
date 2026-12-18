@@ -32,9 +32,11 @@ module Couchbase
     class FakeChat
       attr_reader :calls
 
-      def initialize(chat_id, owner)
+      def initialize(chat_id, owner, resume_error: nil, end_error: nil)
         @chat_id = chat_id
         @owner = owner
+        @resume_error = resume_error
+        @end_error = end_error
         @calls = []
       end
 
@@ -58,11 +60,15 @@ module Couchbase
       def resume(options)
         @calls << [:resume, options]
         @owner = "node-2"
+        raise @resume_error if @resume_error
+
         ConversationalMetaData.new { |m| m.status = :success }
       end
 
       def end(options)
         @calls << [:end, options]
+        raise @end_error if @end_error
+
         ConversationalMetaData.new { |m| m.status = :success }
       end
 
@@ -93,20 +99,22 @@ module Couchbase
       attr_reader :chats
       attr_reader :one_shots
 
-      def initialize
+      def initialize(resume_error: nil, end_error: nil)
         @chats = []
         @one_shots = []
+        @resume_error = resume_error
+        @end_error = end_error
       end
 
       def begin_chat(keyspaces, options)
-        chat = FakeChat.new("chat-#{@chats.size + 1}", "node-1")
+        chat = FakeChat.new("chat-#{@chats.size + 1}", "node-1", resume_error: @resume_error, end_error: @end_error)
         @chats << [:begin, keyspaces, options, chat]
         chat
       end
 
       def attach_chat(handle, options)
         parsed = JSON.parse(handle.to_json)
-        chat = FakeChat.new(parsed["chatId"], parsed["owner"])
+        chat = FakeChat.new(parsed["chatId"], parsed["owner"], resume_error: @resume_error, end_error: @end_error)
         @chats << [:attach, handle, options, chat]
         chat
       end
@@ -275,6 +283,50 @@ module Couchbase
         assert_includes transcript2, "(no generated statement yet)"
         assert_includes transcript2, "Ended chat."
         refute_path_exists handle_path
+      end
+    end
+
+    def test_startup_resume_timeout_persists_assigned_owner
+      Dir.mktmpdir do |dir|
+        handle_path = File.join(dir, "paused-handle.json")
+        File.write(handle_path, '{"chatId":"chat-paused","owner":null}')
+        cq = FakeConversationalQuery.new(resume_error: Error::Timeout.new("resume timed out"))
+        cluster = FakeCluster.new(cq)
+        cfg = ConversationalQueryChatDemo::OptionParsing.parse(["--handle-file", handle_path], {})
+
+        assert_raises(Error::Timeout) do
+          ConversationalQueryChatDemo::Session.new(
+            cfg,
+            cluster: cluster,
+            input: StringIO.new,
+            output: StringIO.new,
+            use_reline: false,
+          ).run
+        end
+
+        assert_equal({"chatId" => "chat-paused", "owner" => "node-2"}, JSON.parse(File.read(handle_path)))
+      end
+    end
+
+    def test_new_command_aborts_when_ending_current_chat_fails
+      Dir.mktmpdir do |dir|
+        handle_path = File.join(dir, "live-handle.json")
+        cq = FakeConversationalQuery.new(end_error: Error::Timeout.new("end timed out"))
+        cluster = FakeCluster.new(cq)
+        cfg = ConversationalQueryChatDemo::OptionParsing.parse(["--handle-file", handle_path], {})
+        output = StringIO.new
+
+        ConversationalQueryChatDemo::Session.new(
+          cfg,
+          cluster: cluster,
+          input: StringIO.new("/new\n/exit\n"),
+          output: output,
+          use_reline: false,
+        ).run
+
+        assert_equal(1, cq.chats.count { |entry| entry[0] == :begin })
+        assert_includes output.string, "Error (Couchbase::Error::Timeout): end timed out"
+        assert_equal({"chatId" => "chat-1", "owner" => "node-1"}, JSON.parse(File.read(handle_path)))
       end
     end
   end
