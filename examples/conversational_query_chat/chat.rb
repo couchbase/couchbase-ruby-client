@@ -465,10 +465,13 @@ module ConversationalQueryChatDemo
       @chat = @cq.attach_chat(handle, opts)
       chat_id, owner = Formatting.handle_id_and_owner(@chat.handle)
       if owner.nil?
-        @chat.resume(Couchbase::Options::ConversationalResume(timeout: @config.timeout))
-        @state = :live
-        persist_handle_if_configured
-        @output.puts "Resumed paused chat #{chat_id} from #{path}"
+        begin
+          @chat.resume(Couchbase::Options::ConversationalResume(timeout: @config.timeout))
+          @state = :live
+          @output.puts "Resumed paused chat #{chat_id} from #{path}"
+        ensure
+          persist_handle_if_configured
+        end
       else
         @state = :live
         @output.puts "Attached to live chat #{chat_id} from #{path}"
@@ -739,11 +742,14 @@ module ConversationalQueryChatDemo
         return
       end
 
-      @chat.resume(Couchbase::Options::ConversationalResume(timeout: @config.timeout))
-      @state = :live
-      persist_handle_if_configured
-      chat_id, = Formatting.handle_id_and_owner(@chat.handle)
-      @output.puts "Chat #{chat_id} resumed."
+      begin
+        @chat.resume(Couchbase::Options::ConversationalResume(timeout: @config.timeout))
+        @state = :live
+        chat_id, = Formatting.handle_id_and_owner(@chat.handle)
+        @output.puts "Chat #{chat_id} resumed."
+      ensure
+        persist_handle_if_configured
+      end
     end
 
     def handle_handle_command(path)
@@ -762,7 +768,7 @@ module ConversationalQueryChatDemo
     end
 
     def handle_new_command
-      end_live_chat(quiet: true)
+      end_live_chat(quiet: true, raise_on_error: true)
       begin_new_chat
       chat_id, = Formatting.handle_id_and_owner(@chat.handle)
       @output.puts "Started new chat #{chat_id}."
@@ -832,7 +838,7 @@ module ConversationalQueryChatDemo
       File.write(path, "#{handle_json}\n")
     end
 
-    def end_live_chat(quiet: false)
+    def end_live_chat(quiet: false, raise_on_error: false)
       return unless @chat && @state == :live
 
       @chat.end(Couchbase::Options::ConversationalEnd(timeout: @config.timeout))
@@ -840,6 +846,8 @@ module ConversationalQueryChatDemo
       FileUtils.rm_f(@config.handle_file) if @config.handle_file
       @output.puts "Ended chat." unless quiet
     rescue Couchbase::Error::CouchbaseError => e
+      raise if raise_on_error
+
       @output.puts "Warning: failed to end chat cleanly: #{e.message}" unless quiet
     end
 
