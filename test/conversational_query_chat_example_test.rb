@@ -32,10 +32,11 @@ module Couchbase
     class FakeChat
       attr_reader :calls
 
-      def initialize(chat_id, owner, resume_error: nil, end_error: nil)
+      def initialize(chat_id, owner, resume_error: nil, resume_owner: "node-2", end_error: nil)
         @chat_id = chat_id
         @owner = owner
         @resume_error = resume_error
+        @resume_owner = resume_owner
         @end_error = end_error
         @calls = []
       end
@@ -59,7 +60,7 @@ module Couchbase
 
       def resume(options)
         @calls << [:resume, options]
-        @owner = "node-2"
+        @owner = @resume_owner unless @resume_owner == :keep
         raise @resume_error if @resume_error
 
         ConversationalMetaData.new { |m| m.status = :success }
@@ -99,22 +100,35 @@ module Couchbase
       attr_reader :chats
       attr_reader :one_shots
 
-      def initialize(resume_error: nil, end_error: nil)
+      def initialize(resume_error: nil, resume_owner: "node-2", end_error: nil)
         @chats = []
         @one_shots = []
         @resume_error = resume_error
+        @resume_owner = resume_owner
         @end_error = end_error
       end
 
       def begin_chat(keyspaces, options)
-        chat = FakeChat.new("chat-#{@chats.size + 1}", "node-1", resume_error: @resume_error, end_error: @end_error)
+        chat = FakeChat.new(
+          "chat-#{@chats.size + 1}",
+          "node-1",
+          resume_error: @resume_error,
+          resume_owner: @resume_owner,
+          end_error: @end_error,
+        )
         @chats << [:begin, keyspaces, options, chat]
         chat
       end
 
       def attach_chat(handle, options)
         parsed = JSON.parse(handle.to_json)
-        chat = FakeChat.new(parsed["chatId"], parsed["owner"], resume_error: @resume_error, end_error: @end_error)
+        chat = FakeChat.new(
+          parsed["chatId"],
+          parsed["owner"],
+          resume_error: @resume_error,
+          resume_owner: @resume_owner,
+          end_error: @end_error,
+        )
         @chats << [:attach, handle, options, chat]
         chat
       end
@@ -147,6 +161,17 @@ module Couchbase
 
       assert_equal 2, bad_flag_status.exitstatus
       assert_includes bad_flag_err, "Specify only one credential method"
+
+      [
+        "couchbase://user:topsecret@localhost",
+        "couchbase://user:topsecret@host1:11210,host2:11210",
+      ].each do |connstr|
+        _, url_err, url_status = Open3.capture3({"CB_CONNECTION_STRING" => connstr}, RbConfig.ruby, "-w", SCRIPT_PATH)
+
+        assert_equal 2, url_status.exitstatus
+        assert_includes url_err, "must not embed credentials"
+        refute_includes url_err, "topsecret"
+      end
     end
 
     def test_option_parsing_flags_env_and_validation
@@ -327,6 +352,32 @@ module Couchbase
         assert_includes output.string, "Error (Couchbase::Error::Timeout): resume timed out"
         assert_includes output.string, "SELECT city, COUNT(*) AS cnt FROM hotel GROUP BY city"
         assert_includes output.string, "Ended chat."
+      end
+    end
+
+    def test_failed_resume_keeps_session_paused_and_allows_new_chat
+      [nil, :keep].each do |resume_owner|
+        cq = FakeConversationalQuery.new(
+          resume_error: Error::InternalServerFailure.new("resume failed"),
+          resume_owner: resume_owner,
+        )
+        cluster = FakeCluster.new(cq)
+        cfg = ConversationalQueryChatDemo::OptionParsing.parse([], {})
+        output = StringIO.new
+
+        ConversationalQueryChatDemo::Session.new(
+          cfg,
+          cluster: cluster,
+          input: StringIO.new("trigger_unavailable\n/resume\n/help\n/new\n/exit\n"),
+          output: output,
+          use_reline: false,
+        ).run
+
+        first_chat = cq.chats[0][3]
+
+        assert_includes output.string, "state=paused"
+        assert_equal(2, cq.chats.count { |entry| entry[0] == :begin })
+        refute(first_chat.calls.any? { |call| call[0] == :end })
       end
     end
 
