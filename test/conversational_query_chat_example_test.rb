@@ -308,6 +308,28 @@ module Couchbase
       end
     end
 
+    def test_interactive_resume_timeout_after_owner_assignment_marks_chat_live
+      Dir.mktmpdir do |dir|
+        handle_path = File.join(dir, "resume-handle.json")
+        cq = FakeConversationalQuery.new(resume_error: Error::Timeout.new("resume timed out"))
+        cluster = FakeCluster.new(cq)
+        cfg = ConversationalQueryChatDemo::OptionParsing.parse(["--handle-file", handle_path], {})
+        output = StringIO.new
+
+        ConversationalQueryChatDemo::Session.new(
+          cfg,
+          cluster: cluster,
+          input: StringIO.new("/pause\n/resume\nTop cities\n/exit\n"),
+          output: output,
+          use_reline: false,
+        ).run
+
+        assert_includes output.string, "Error (Couchbase::Error::Timeout): resume timed out"
+        assert_includes output.string, "SELECT city, COUNT(*) AS cnt FROM hotel GROUP BY city"
+        assert_includes output.string, "Ended chat."
+      end
+    end
+
     def test_new_command_aborts_when_ending_current_chat_fails
       Dir.mktmpdir do |dir|
         handle_path = File.join(dir, "live-handle.json")

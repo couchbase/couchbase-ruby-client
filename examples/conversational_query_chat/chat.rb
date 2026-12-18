@@ -744,10 +744,12 @@ module ConversationalQueryChatDemo
 
       begin
         @chat.resume(Couchbase::Options::ConversationalResume(timeout: @config.timeout))
-        @state = :live
         chat_id, = Formatting.handle_id_and_owner(@chat.handle)
         @output.puts "Chat #{chat_id} resumed."
       ensure
+        # The SDK updates the handle owner as soon as a Query node activates the chat, even if resume times out.
+        _, owner = Formatting.handle_id_and_owner(@chat.handle)
+        @state = :live if owner
         persist_handle_if_configured
       end
     end
