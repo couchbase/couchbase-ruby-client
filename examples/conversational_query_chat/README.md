@@ -39,12 +39,15 @@ bundle exec ruby -Ilib examples/conversational_query_chat/chat.rb
 ```
 
 If you installed the `couchbase` gem instead of cloning this repository, run `ruby chat.rb` directly.
-Pass secrets through environment variables instead of CLI flags so they stay out of shell history and process listings.
+Pass secrets via environment variables rather than CLI flags to keep them out of `ps` listings.
+Inline `export` and `VAR=...` commands still enter shell history.
+On shared shells, load secrets from a protected file or secret manager instead.
+Use `couchbases://` (TLS) for non-local clusters so cluster passwords and API keys stay encrypted in transit.
 
 ## Prerequisites
 
 - **Couchbase Server 8.5+** with Data, Index, and Query services running.
-- **Classic protocol**: connect over `couchbase://` or `couchbases://`. `couchbase2://` does not support Conversational Query.
+- **Classic protocol**: connect over `couchbase://` (local development) or `couchbases://` (recommended for remote clusters). The SDK rejects `couchbase2://` with `Couchbase::Error::FeatureNotAvailable`.
 - **Ruby 3.2+** with the `couchbase` gem (3.10.0+) or a compiled checkout of this repository.
 - **Model access**: a local OpenAI-compatible server (such as Ollama), a provider API key, a Query credential store entry, or Capella iQ credentials.
 
@@ -117,8 +120,6 @@ gem install couchbase -v '>= 3.10.0'
 ruby examples/conversational_query_chat/chat.rb --help
 ```
 
-Until `3.10.0` is published on RubyGems, run from a compiled repository checkout.
-
 ## Model Providers
 
 Any OpenAI-compatible provider works with `CB_LLM_PROVIDER="openai"` and `CB_LLM_MODERATION="false"`.
@@ -137,7 +138,8 @@ All commands below default to `couchbase://localhost` (`Administrator` / `passwo
 
 #### Ollama (local, zero signup)
 
-Bind Ollama to an interface reachable from the Couchbase Query node and pull a code-capable model:
+Bind Ollama to an interface reachable from the Couchbase Query node and pull a code-capable model.
+On shared networks, bind to a specific bridge or host IP; `0.0.0.0` exposes Ollama on every interface:
 
 ```bash
 OLLAMA_HOST=0.0.0.0 ollama serve &
@@ -223,8 +225,8 @@ CB_LLM_CREDENTIAL_NAME="my-openai-cred" \
 
 #### Capella iQ
 
-Capella iQ accepts `--provider` and `--model` only.
-Do not combine Capella credentials with `--endpoint`, `--output-token-limit`, or `--moderation`.
+The SDK validates Capella iQ credentials against `--provider` and `--model` only.
+Combining Capella credentials with `--endpoint`, `--output-token-limit`, or `--moderation` raises `Couchbase::Error::InvalidArgument`.
 
 ```bash
 export CB_LLM_PROVIDER="openai"
@@ -314,16 +316,16 @@ A single bucket name expands to `bucket._default._default`.
 
 ### Persisting and Resuming Chats
 
-Pass `--handle-file` to save chat handles automatically and reattach across runs:
+Pass `--handle-file` to a path you own to save chat handles (mode `0600` on POSIX) and reattach across runs:
 
 ```bash
 # Session 1: run a few turns, then /pause and /exit
 bundle exec ruby -Ilib examples/conversational_query_chat/chat.rb \
-  --handle-file /tmp/cq-chat.json
+  --handle-file ./cq-chat.json
 
-# Session 2: reattaches from /tmp/cq-chat.json and calls chat.resume automatically
+# Session 2: reattaches from ./cq-chat.json and calls chat.resume automatically
 bundle exec ruby -Ilib examples/conversational_query_chat/chat.rb \
-  --handle-file /tmp/cq-chat.json
+  --handle-file ./cq-chat.json
 ```
 
 Exiting while the chat is live calls `chat.end` and deletes the handle file.
@@ -333,7 +335,7 @@ Exiting after `/pause` keeps the chat persisted on the server and retains the ha
 
 | Command | Action |
 | --- | --- |
-| `/help` | Show commands and current session settings. |
+| `/help`, `/?` | Show commands and current session settings. |
 | `/sql` | Print the generated SQL++ statement from the last turn. |
 | `/meta` | Show status, request ID, timings, token usage, and warnings for the last turn. |
 | `/execute [on\|off]` | Toggle whether Query executes generated statements. |
@@ -341,10 +343,10 @@ Exiting after `/pause` keeps the chat persisted on the server and retains the ha
 | `/output [sqlpp\|fts_sqlpp\|js_udf\|default]` | Show or set the desired output kind. |
 | `/rows [N\|all]` | Show or set the maximum number of rows printed per turn. |
 | `/once <prompt>` | Run a stateless one-shot `ConversationalQuery#query` outside the chat history. |
-| `/pause [summarize]` | Pause the chat on the server and print the updated handle JSON. |
+| `/pause [summarize\|true\|false]` | Pause the chat on the server and print the updated handle JSON (`summarize`/`true`/`on` requests summarization; `false`/`off` disables it). |
 | `/resume` | Resume a paused chat. |
 | `/handle [path]` | Print the current chat handle JSON, or write it to `path`. |
-| `/new` | End the current live chat and begin a new chat. |
+| `/new` | End a live chat (or print the handle of a paused chat and leave it on the server) and begin a new chat. |
 | `/exit`, `/quit` | Exit the REPL (ends a live chat; preserves a paused chat). |
 
 ## Configuration Reference

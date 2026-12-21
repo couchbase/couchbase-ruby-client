@@ -48,6 +48,7 @@ module Couchbase
       def ask(prompt, options)
         @calls << [:ask, prompt, options]
         raise Error::ConversationalChatCurrentlyUnavailable, "chat paused on server" if prompt == "trigger_unavailable"
+        raise Interrupt if prompt == "trigger_interrupt"
 
         build_result("SELECT city, COUNT(*) AS cnt FROM hotel GROUP BY city", options.execute != false)
       end
@@ -141,8 +142,12 @@ module Couchbase
 
     FakeCluster = Struct.new(:conversational_query)
 
+    def clean_cb_env(overrides = {})
+      ENV.keys.grep(/\ACB_/).to_h { |key| [key, nil] }.merge(overrides)
+    end
+
     def test_help_flag_runs_cleanly_under_warnings
-      stdout, stderr, status = Open3.capture3(RbConfig.ruby, "-w", SCRIPT_PATH, "--help")
+      stdout, stderr, status = Open3.capture3(clean_cb_env, RbConfig.ruby, "-w", SCRIPT_PATH, "--help")
 
       assert_predicate status, :success?, "expected --help to succeed, stderr: #{stderr}"
       assert_includes stdout, "Interactive IRB-style CLI chat"
@@ -151,24 +156,35 @@ module Couchbase
     end
 
     def test_cli_exits_with_code_2_on_invalid_or_unexpected_arguments
-      _, stderr, status = Open3.capture3(RbConfig.ruby, "-w", SCRIPT_PATH, "stray-arg")
+      _, stderr, status = Open3.capture3(clean_cb_env, RbConfig.ruby, "-w", SCRIPT_PATH, "stray-arg")
 
       assert_equal 2, status.exitstatus
       assert_includes stderr, "Unexpected arguments: stray-arg"
       refute_includes stderr, "warning:"
 
-      _, bad_flag_err, bad_flag_status = Open3.capture3(RbConfig.ruby, "-w", SCRIPT_PATH, "--api-key", "k", "--credential-name", "c")
+      _, bad_flag_err, bad_flag_status = Open3.capture3(
+        clean_cb_env,
+        RbConfig.ruby,
+        "-w",
+        SCRIPT_PATH,
+        "--api-key",
+        "k",
+        "--credential-name",
+        "c",
+      )
 
       assert_equal 2, bad_flag_status.exitstatus
       assert_includes bad_flag_err, "Specify only one credential method"
 
       [
+        "Administrator:topsecret@localhost",
         "couchbase://user:topsecret@localhost",
+        "couchbase://user:p/topsecret@localhost",
         "couchbase://user:topsecret@host1:11210,host2:11210",
       ].each do |connstr|
-        _, url_err, url_status = Open3.capture3({"CB_CONNECTION_STRING" => connstr}, RbConfig.ruby, "-w", SCRIPT_PATH)
+        _, url_err, url_status = Open3.capture3(clean_cb_env("CB_CONNECTION_STRING" => connstr), RbConfig.ruby, "-w", SCRIPT_PATH)
 
-        assert_equal 2, url_status.exitstatus
+        assert_equal 2, url_status.exitstatus, "expected exit 2 for #{connstr}"
         assert_includes url_err, "must not embed credentials"
         refute_includes url_err, "topsecret"
       end
@@ -228,21 +244,32 @@ module Couchbase
 
       assert empty_env_cfg.execute
       assert_equal ConversationalQueryChatDemo::DEFAULT_MAX_ROWS, empty_env_cfg.max_rows
+
+      query_param_cfg = ConversationalQueryChatDemo::OptionParsing.parse(["-c", "couchbase://localhost?x=a@b"], {})
+
+      assert_equal "couchbase://localhost?x=a@b", query_param_cfg.connection_string
     end
 
-    def test_formatting_and_connection_string_redaction
+    def test_formatting_and_config_redaction
       assert_equal "12.5ms", ConversationalQueryChatDemo::Formatting.format_duration_ns(12_500_000)
       assert_equal "1.25s", ConversationalQueryChatDemo::Formatting.format_duration_ns(1_250_000_000)
 
       usage = ConversationalTokenUsage.new(prompt_tokens: 10, completion_tokens: 5, total_tokens: 15)
 
       assert_equal "in=10/out=5/total=15", ConversationalQueryChatDemo::Formatting.format_tokens(usage)
-      assert_equal "couchbase://user:REDACTED@host:11210",
-                   ConversationalQueryChatDemo::Formatting.redact_connection_string("couchbase://user:secret@host:11210")
-      assert_equal "couchbase://user:REDACTED@host1,host2:11210",
-                   ConversationalQueryChatDemo::Formatting.redact_connection_string("couchbase://user:secret@host1,host2:11210")
-      assert_equal "couchbase://REDACTED@host1:11210,host2:11210",
-                   ConversationalQueryChatDemo::Formatting.redact_connection_string("couchbase://user:secret@host1:11210,host2:11210")
+
+      cfg = ConversationalQueryChatDemo::Config.new(
+        connection_string: "couchbase://localhost",
+        username: "Administrator",
+        password: "cluster-secret-password",
+        api_key: "sk-secret-key",
+        capella_password: "capella-secret-password",
+        endpoint: "https://user:ep-secret@llm.invalid/v1",
+      )
+      %w[cluster-secret-password sk-secret-key capella-secret-password ep-secret].each do |secret|
+        refute_includes cfg.inspect, secret
+        refute_includes cfg.to_s, secret
+      end
     end
 
     def test_repl_session_commands_redaction_and_handle_persistence
@@ -400,6 +427,74 @@ module Couchbase
         assert_equal(1, cq.chats.count { |entry| entry[0] == :begin })
         assert_includes output.string, "Error (Couchbase::Error::Timeout): end timed out"
         assert_equal({"chatId" => "chat-1", "owner" => "node-1"}, JSON.parse(File.read(handle_path)))
+      end
+    end
+
+    def test_interrupt_during_turn_preserves_chat_and_handle_file
+      Dir.mktmpdir do |dir|
+        handle_path = File.join(dir, "interrupt-handle.json")
+        cq = FakeConversationalQuery.new
+        cluster = FakeCluster.new(cq)
+        cfg = ConversationalQueryChatDemo::OptionParsing.parse(["--handle-file", handle_path], {})
+        output = StringIO.new
+
+        ConversationalQueryChatDemo::Session.new(
+          cfg,
+          cluster: cluster,
+          input: StringIO.new("trigger_interrupt\nTop cities\n/pause\n/exit\n"),
+          output: output,
+          use_reline: false,
+        ).run
+
+        first_chat = cq.chats[0][3]
+
+        assert_includes output.string, "Interrupted. Chat is still live."
+        assert_includes output.string, "SELECT city, COUNT(*) AS cnt FROM hotel GROUP BY city"
+        refute(first_chat.calls.any? { |call| call[0] == :end })
+        assert_path_exists handle_path
+        assert_equal 0o600, File.stat(handle_path).mode & 0o777 unless Gem.win_platform?
+      end
+    end
+
+    def test_resume_on_already_live_chat_is_noop
+      cq = FakeConversationalQuery.new(resume_error: Error::InternalServerFailure.new("already active"), resume_owner: :keep)
+      cluster = FakeCluster.new(cq)
+      cfg = ConversationalQueryChatDemo::OptionParsing.parse([], {})
+      output = StringIO.new
+
+      ConversationalQueryChatDemo::Session.new(
+        cfg,
+        cluster: cluster,
+        input: StringIO.new("/resume\nTop cities\n/exit\n"),
+        output: output,
+        use_reline: false,
+      ).run
+
+      first_chat = cq.chats[0][3]
+
+      assert_includes output.string, "Chat is already live."
+      assert_includes output.string, "SELECT city, COUNT(*) AS cnt FROM hotel GROUP BY city"
+      assert_includes output.string, "Ended chat."
+      refute(first_chat.calls.any? { |call| call[0] == :resume })
+    end
+
+    def test_corrupt_handle_file_raises_invalid_argument
+      Dir.mktmpdir do |dir|
+        handle_path = File.join(dir, "corrupt-handle.json")
+        File.write(handle_path, "{not-valid-json")
+        cq = FakeConversationalQuery.new
+        cluster = FakeCluster.new(cq)
+        cfg = ConversationalQueryChatDemo::OptionParsing.parse(["--handle-file", handle_path], {})
+
+        assert_raises(Error::InvalidArgument) do
+          ConversationalQueryChatDemo::Session.new(
+            cfg,
+            cluster: cluster,
+            input: StringIO.new,
+            output: StringIO.new,
+            use_reline: false,
+          ).run
+        end
       end
     end
   end
