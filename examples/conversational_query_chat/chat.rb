@@ -18,7 +18,6 @@
 require "fileutils"
 require "json"
 require "optparse"
-require "uri"
 
 begin
   require "reline"
@@ -27,6 +26,8 @@ rescue LoadError
 end
 
 module ConversationalQueryChatDemo
+  REDACTED_CONFIG_FIELDS = [:password, :api_key, :capella_password, :endpoint].freeze
+
   Config = Struct.new(
     :connection_string,
     :username,
@@ -51,7 +52,16 @@ module ConversationalQueryChatDemo
     :inactivity_timeout,
     :max_rows,
     keyword_init: true,
-  )
+  ) do
+    def inspect
+      attrs = to_h.map do |key, value|
+        shown = REDACTED_CONFIG_FIELDS.include?(key) && !value.nil? ? "[REDACTED]" : value.inspect
+        "#{key}=#{shown}"
+      end
+      "#<#{self.class} #{attrs.join(' ')}>"
+    end
+    alias_method :to_s, :inspect
+  end
 
   OUTPUT_MODES = {
     "sqlpp" => :sqlpp,
@@ -95,7 +105,7 @@ module ConversationalQueryChatDemo
 
       value
     rescue ArgumentError
-      raise CLIError, "Invalid --max-rows value #{raw.inspect}: expected a positive integer or 'all'"
+      raise CLIError, "Invalid --max-rows value #{raw.inspect}: expected a non-negative integer or 'all'"
     end
 
     def initialize(env = ENV)
@@ -248,7 +258,7 @@ module ConversationalQueryChatDemo
     end
 
     def validate_connection_string!(connection_string)
-      return unless connection_string.match?(/:\/\/[^\/@]+@/)
+      return unless connection_string.match?(/\A(?:[a-z][a-z0-9+.-]*:\/\/)?[^?]*@/i)
 
       raise CLIError,
             "Connection string must not embed credentials; use --username/--password or CB_USERNAME/CB_PASSWORD instead"
@@ -341,16 +351,6 @@ module ConversationalQueryChatDemo
       parts << "out=#{usage.completion_tokens}" unless usage.completion_tokens.nil?
       parts << "total=#{usage.total_tokens}" unless usage.total_tokens.nil?
       parts.empty? ? nil : parts.join("/")
-    end
-
-    def redact_connection_string(connection_string)
-      uri = URI.parse(connection_string)
-      return connection_string unless uri.userinfo
-
-      uri.userinfo = uri.user ? "#{uri.user}:REDACTED" : "REDACTED"
-      uri.to_s
-    rescue URI::InvalidURIError
-      connection_string.sub(/(:\/\/)[^\/@]+@/, '\1REDACTED@')
     end
 
     def handle_id_and_owner(handle)
@@ -490,7 +490,7 @@ module ConversationalQueryChatDemo
       chat_id, = Formatting.handle_id_and_owner(@chat.handle)
       sdk_version = defined?(Couchbase::VERSION) ? " (Ruby SDK #{Couchbase::VERSION[:sdk]})" : ""
       @output.puts "Couchbase Conversational Query Chat#{sdk_version}"
-      @output.puts "  Cluster:    #{Formatting.redact_connection_string(@config.connection_string)}"
+      @output.puts "  Cluster:    #{@config.connection_string}"
       @output.puts "  Keyspaces:  #{@keyspaces.map { |k| "#{k.bucket_name}.#{k.scope_name}.#{k.collection_name}" }.join(', ')}"
       @output.puts "  Model:      #{@model ? @model.inspect : '(server default)'}"
       @output.puts "  Credential: #{@credential ? @credential.inspect : '(server default)'}"
@@ -507,10 +507,14 @@ module ConversationalQueryChatDemo
         text = line.strip
         next if text.empty?
 
-        if text.start_with?("/")
-          break if handle_command(text) == :exit
-        else
-          handle_prompt(text)
+        begin
+          if text.start_with?("/")
+            break if handle_command(text) == :exit
+          else
+            handle_prompt(text)
+          end
+        rescue Interrupt
+          @output.puts "\nInterrupted. Chat is still #{@state}."
         end
       end
     end
@@ -749,6 +753,10 @@ module ConversationalQueryChatDemo
         @output.puts "No chat to resume. Use /new to start a new chat."
         return
       end
+      if @state == :live
+        @output.puts "Chat is already live."
+        return
+      end
 
       _, previous_owner = Formatting.handle_id_and_owner(@chat.handle)
       resumed = false
@@ -760,7 +768,8 @@ module ConversationalQueryChatDemo
       ensure
         # A timeout after activation assigns a new handle owner; a failed resume that clears or leaves a stale owner stays paused.
         _, current_owner = Formatting.handle_id_and_owner(@chat.handle)
-        @state = resumed || (current_owner && current_owner != previous_owner) ? :live : :paused
+        live_now = resumed || (!current_owner.nil? && current_owner != previous_owner)
+        @state = live_now ? :live : :paused
         persist_handle_if_configured
       end
     end
@@ -781,7 +790,11 @@ module ConversationalQueryChatDemo
     end
 
     def handle_new_command
-      end_live_chat(quiet: true, raise_on_error: true)
+      if @state == :paused && @chat
+        @output.puts "Previous chat remains paused on the server (Handle: #{@chat.handle.to_json})."
+      else
+        end_live_chat(quiet: true, raise_on_error: true)
+      end
       begin_new_chat
       chat_id, = Formatting.handle_id_and_owner(@chat.handle)
       @output.puts "Started new chat #{chat_id}."
@@ -848,7 +861,8 @@ module ConversationalQueryChatDemo
     def write_handle_file(path, handle_json)
       dir = File.dirname(path)
       FileUtils.mkdir_p(dir) unless dir == "."
-      File.write(path, "#{handle_json}\n")
+      File.write(path, "#{handle_json}\n", perm: 0o600)
+      File.chmod(0o600, path) unless Gem.win_platform?
     end
 
     def end_live_chat(quiet: false, raise_on_error: false)
