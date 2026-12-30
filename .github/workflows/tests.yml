@@ -1236,7 +1236,8 @@ jobs:
           persist-credentials: false
       - name: Resolve server version
         id: resolve-server
-        uses: couchbaselabs/sdk-resolve-cb-alias-action@3f0d92ad9b0061e46dad23bf3a93dd915ea78343 # v1
+        timeout-minutes: 5
+        uses: ./.github/actions/resolve-cb-alias
         with:
           alias: ${{ matrix.server }}
       - name: Create Couchbase cluster
@@ -1339,7 +1340,8 @@ jobs:
           persist-credentials: false
       - name: Resolve server version
         id: resolve-server
-        uses: couchbaselabs/sdk-resolve-cb-alias-action@3f0d92ad9b0061e46dad23bf3a93dd915ea78343 # v1
+        timeout-minutes: 5
+        uses: ./.github/actions/resolve-cb-alias
         with:
           alias: ${{ matrix.server }}
       - name: Create Couchbase cluster
@@ -1856,7 +1858,8 @@ jobs:
       - name: Resolve server version
         id: resolve-server
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: couchbaselabs/sdk-resolve-cb-alias-action@3f0d92ad9b0061e46dad23bf3a93dd915ea78343 # v1
+        timeout-minutes: 5
+        uses: ./.github/actions/resolve-cb-alias
         with:
           alias: ${{ env.SERVER_ALIAS }}
       - name: Create Couchbase cluster

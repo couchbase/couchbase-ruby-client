@@ -1,0 +1,29 @@
+name: resolve-cb-alias
+description: Resolves a couchbaselabs/cb-alias product alias (e.g. 7.6-release) to a concrete product version
+
+inputs:
+  alias:
+    description: 'Alias in the form <minor>-<channel> (e.g. 7.6-release, 8.5-stable)'
+    required: true
+  product:
+    description: 'Product name as listed in cb-alias products.yml (e.g. couchbase-server, sync-gateway)'
+    required: false
+    default: couchbase-server
+
+outputs:
+  version:
+    description: 'The resolved concrete product version'
+    value: ${{ steps.resolve.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve product version
+      id: resolve
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        PRODUCT: ${{ inputs.product }}
+        SERVER_ALIAS: ${{ inputs.alias }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: ruby "$ACTION_PATH/resolve.rb"
