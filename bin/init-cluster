@@ -108,6 +108,7 @@ class API
     puts "# POST #{url(path)} #{data}"
     req = Net::HTTP::Post.new(path)
     setup_request(req)
+    req["Content-Type"] = "application/json"
     res = @client.request(req, data)
     decode_response(res)
   rescue EOFError

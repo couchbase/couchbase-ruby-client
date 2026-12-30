@@ -38,7 +38,7 @@
 # replaced by a note, the rest of the report is still written, and the exit
 # status is 1. "written=true" goes to $GITHUB_OUTPUT once the report is written.
 
-require "cgi"
+require "cgi/escape"
 require "json"
 require "open3"
 require "rexml/document"
