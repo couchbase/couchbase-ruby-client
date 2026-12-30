@@ -120,6 +120,7 @@ jobs:
           - '3.3'
           - '3.4'
           - '4.0'
+          - '4.1'
     # The extension links musl dynamically, and loads on the musl it was built
     # against or a newer one, so build on the oldest supported Alpine release.
     # bin/check-alpine-image.rb in linters warns when the release or the digest
@@ -277,6 +278,10 @@ jobs:
         with:
           path: pkg/binary/4.0
           name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-linux-musl-4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: pkg/binary/4.1
+          name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-linux-musl-4.1
       - name: Pull Alpine image
         timeout-minutes: 15
         run: *pull-alpine-image
@@ -310,6 +315,7 @@ jobs:
           - '3.3'
           - '3.4'
           - '4.0'
+          - '4.1'
     env:
       ALPINE_IMAGE: alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -444,6 +450,10 @@ jobs:
         with:
           path: pkg/binary/4.0
           name: couchbase-${{ needs.source.outputs.gem_version }}-aarch64-linux-musl-4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: pkg/binary/4.1
+          name: couchbase-${{ needs.source.outputs.gem_version }}-aarch64-linux-musl-4.1
       - name: Pull Alpine image
         timeout-minutes: 15
         run: *pull-alpine-image
@@ -475,6 +485,7 @@ jobs:
           - '3.3'
           - '3.4'
           - '4.0'
+          - '4.1'
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2G
@@ -561,10 +572,14 @@ jobs:
         with:
           path: pkg/binary/4.0
           name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-linux-4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: pkg/binary/4.1
+          name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-linux-4.1
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
-          ruby-version: 4.0
+          ruby-version: '4.1'
       - name: Repackage
         run: |
           ruby bin/jenkins/repackage-extension.rb
@@ -585,6 +600,7 @@ jobs:
           - '3.3'
           - '3.4'
           - '4.0'
+          - '4.1'
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2G
@@ -671,10 +687,14 @@ jobs:
         with:
           path: pkg/binary/4.0
           name: couchbase-${{ needs.source.outputs.gem_version }}-aarch64-linux-4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: pkg/binary/4.1
+          name: couchbase-${{ needs.source.outputs.gem_version }}-aarch64-linux-4.1
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
-          ruby-version: 4.0
+          ruby-version: '4.1'
       - name: Repackage
         run: |
           ruby bin/jenkins/repackage-extension.rb
@@ -695,6 +715,7 @@ jobs:
           - '3.3'
           - '3.4'
           - '4.0'
+          - '4.1'
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2G
@@ -783,10 +804,14 @@ jobs:
         with:
           path: pkg/binary/4.0
           name: couchbase-${{ needs.source.outputs.gem_version }}-arm64-darwin-4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: pkg/binary/4.1
+          name: couchbase-${{ needs.source.outputs.gem_version }}-arm64-darwin-4.1
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
-          ruby-version: 4.0
+          ruby-version: '4.1'
       - name: Repackage
         run: |
           ruby bin/jenkins/repackage-extension.rb
@@ -807,6 +832,7 @@ jobs:
           - '3.3'
           - '3.4'
           - '4.0'
+          - '4.1'
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2G
@@ -893,10 +919,14 @@ jobs:
         with:
           path: pkg/binary/4.0
           name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-darwin-4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: pkg/binary/4.1
+          name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-darwin-4.1
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
-          ruby-version: 4.0
+          ruby-version: '4.1'
       - name: Repackage
         run: |
           ruby bin/jenkins/repackage-extension.rb
@@ -908,7 +938,7 @@ jobs:
 
   mock_linux_x86_64:
     # Above the sum of the step timeouts, so that a step times out before the job does.
-    timeout-minutes: 35
+    timeout-minutes: 50
     needs:
       - source
       - repackage_linux_x86_64
@@ -920,6 +950,7 @@ jobs:
           - '3.3'
           - '3.4'
           - '4.0'
+          - '4.1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -942,7 +973,8 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
       - name: Install
-        timeout-minutes: 10
+        # Allow room for source gem builds when upstream native gems lag a new Ruby minor release.
+        timeout-minutes: 25
         env:
           GEM_VERSION: ${{ needs.source.outputs.gem_version }}
           OTEL_GEM_VERSION: ${{ needs.source.outputs.otel_gem_version }}
@@ -995,7 +1027,7 @@ jobs:
 
   mock_macos_arm64:
     # Above the sum of the step timeouts, so that a step times out before the job does.
-    timeout-minutes: 35
+    timeout-minutes: 50
     needs:
       - source
       - repackage_macos_arm64
@@ -1007,6 +1039,7 @@ jobs:
           - '3.3'
           - '3.4'
           - '4.0'
+          - '4.1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1024,7 +1057,8 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
       - name: Install
-        timeout-minutes: 10
+        # Allow room for source gem builds when upstream native gems lag a new Ruby minor release.
+        timeout-minutes: 25
         env:
           GEM_VERSION: ${{ needs.source.outputs.gem_version }}
           OTEL_GEM_VERSION: ${{ needs.source.outputs.otel_gem_version }}
@@ -1096,6 +1130,8 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
+          # Ruby 4.1 mock tests wait on upstream grpc Ruby 4.1 x86_64-darwin binaries
+          # (compiling grpc 1.86.0 from source exceeds 45 min on macos-15-intel; RCBC-644).
           - '3.3'
           - '3.4'
           - '4.0'
@@ -1406,6 +1442,7 @@ jobs:
           - '3.3'
           - '3.4'
           - '4.0'
+          - '4.1'
     steps:
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
@@ -1458,7 +1495,7 @@ jobs:
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
-          ruby-version: 4.0
+          ruby-version: '4.1'
       - name: Repackage
         run: |
           ruby bin/jenkins/repackage-extension.rb
@@ -1479,6 +1516,8 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
+          # Ruby 4.1 mock tests wait on upstream google-protobuf/grpc 4.1 Windows gems
+          # (google-protobuf 4.37.1 fails LLP64 rb_range_beg_len compilation).
           - '3.3'
           - '3.4'
           - '4.0'
@@ -1576,6 +1615,7 @@ jobs:
           # RubyInstaller ships arm64 builds starting with Ruby 3.4
           - '3.4'
           - '4.0'
+          - '4.1'
     steps:
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
@@ -1628,7 +1668,7 @@ jobs:
       - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
-          ruby-version: 4.0
+          ruby-version: '4.1'
       - name: Repackage
         run: |
           ruby bin/jenkins/repackage-extension.rb
@@ -1649,7 +1689,9 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          # RubyInstaller ships arm64 builds starting with Ruby 3.4
+          # RubyInstaller ships arm64 builds starting with Ruby 3.4.
+          # Ruby 4.1 mock tests wait on upstream google-protobuf fixing Ruby 4.1 LLP64 compilation
+          # (google-protobuf 4.37.1 fails on rb_range_beg_len rb_len_t *; grpc is omitted on arm64).
           - '3.4'
           - '4.0'
     defaults:
