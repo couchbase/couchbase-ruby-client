@@ -40,7 +40,7 @@ jobs:
         run: git submodule update --init --recursive
       - name: Set up Ruby and Bundler cache
         timeout-minutes: 10
-        uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+        uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         with:
           ruby-version: 3.4
           bundler-cache: true # zizmor: ignore[cache-poisoning]
