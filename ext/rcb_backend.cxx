@@ -143,12 +143,6 @@ cb_backend_close(cb_backend_data* backend)
 }
 
 void
-cb_Backend_mark(void* /* ptr */)
-{
-  /* no embedded ruby objects -- no mark */
-}
-
-void
 cb_Backend_free(void* ptr)
 {
   auto* backend = static_cast<cb_backend_data*>(ptr);
@@ -163,22 +157,14 @@ cb_Backend_memsize(const void* ptr)
   return sizeof(*backend);
 }
 
-const rb_data_type_t cb_backend_type{
-  "Couchbase/Backend",
-  { cb_Backend_mark,
-    cb_Backend_free,
-    cb_Backend_memsize,
-// only one reserved field when GC.compact implemented
-#ifdef T_MOVED
-    nullptr,
-#endif
-    {} },
-#ifdef RUBY_TYPED_FREE_IMMEDIATELY
-  nullptr,
-  nullptr,
-  RUBY_TYPED_FREE_IMMEDIATELY,
-#endif
-};
+const rb_data_type_t cb_backend_type = []() constexpr {
+  rb_data_type_t type{};
+  type.wrap_struct_name = "Couchbase/Backend";
+  type.function.dfree = cb_Backend_free;
+  type.function.dsize = cb_Backend_memsize;
+  type.flags = RUBY_TYPED_FREE_IMMEDIATELY | RUBY_TYPED_WB_PROTECTED;
+  return type;
+}();
 
 VALUE
 cb_Backend_allocate(VALUE klass)

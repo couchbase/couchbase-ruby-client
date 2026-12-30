@@ -62,12 +62,6 @@ struct cb_core_scan_result_data {
 };
 
 void
-cb_CoreScanResult_mark(void* ptr)
-{
-  /* No embedded Ruby objects */
-}
-
-void
 cb_CoreScanResult_free(void* ptr)
 {
   auto* data = static_cast<cb_core_scan_result_data*>(ptr);
@@ -86,17 +80,21 @@ cb_CoreScanResult_free(void* ptr)
   ruby_xfree(data);
 }
 
-const rb_data_type_t cb_core_scan_result_type {
-    .wrap_struct_name = "Couchbase/Backend/CoreScanResult",
-    .function = {
-      .dmark = cb_CoreScanResult_mark,
-      .dfree = cb_CoreScanResult_free,
-    },
-    .data = nullptr,
-#ifdef RUBY_TYPED_FREE_IMMEDIATELY
-    .flags = RUBY_TYPED_FREE_IMMEDIATELY,
-#endif
-};
+std::size_t
+cb_CoreScanResult_memsize(const void* ptr)
+{
+  const auto* data = static_cast<const cb_core_scan_result_data*>(ptr);
+  return sizeof(*data);
+}
+
+const rb_data_type_t cb_core_scan_result_type = []() constexpr {
+  rb_data_type_t type{};
+  type.wrap_struct_name = "Couchbase/Backend/CoreScanResult";
+  type.function.dfree = cb_CoreScanResult_free;
+  type.function.dsize = cb_CoreScanResult_memsize;
+  type.flags = RUBY_TYPED_FREE_IMMEDIATELY | RUBY_TYPED_WB_PROTECTED;
+  return type;
+}();
 
 VALUE
 cb_CoreScanResult_allocate(VALUE klass)
