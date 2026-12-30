@@ -17,6 +17,8 @@
 require "couchbase"
 require "digest/sha2"
 require "active_support/cache"
+require "active_support/core_ext/numeric/time"
+require "active_support/core_ext/object/blank"
 
 module ActiveSupport
   module Cache
@@ -185,9 +187,10 @@ module ActiveSupport
       # Note that it uses binary collection interface, therefore will fail if the value is not
       # represented as ASCII-encoded number using +:raw+.
       def increment(name, amount = 1, expires_in: nil, initial: nil, **options)
-        instrument :increment, name, amount: amount do
+        key = normalize_key(name, options)
+        expires_in = expires_in.ceil if expires_in.is_a?(Float)
+        instrument :increment, key, amount: amount do
           failsafe :increment do
-            key = normalize_key(name, options)
             res = collection.binary.increment(
               key, ::Couchbase::Options::Increment(delta: amount, expiry: expires_in, initial: initial)
             )
@@ -204,10 +207,11 @@ module ActiveSupport
       #
       # Note that the counter represented by non-negative number on the server, and it will not
       # cycle to maximum integer when decrementing zero.
-      def decrement(name, amount = 1, expires_in: nil, initial: nil, **_options)
-        instrument :decrement, name, amount: amount do
+      def decrement(name, amount = 1, expires_in: nil, initial: nil, **options)
+        key = normalize_key(name, options)
+        expires_in = expires_in.ceil if expires_in.is_a?(Float)
+        instrument :decrement, key, amount: amount do
           failsafe :decrement do
-            key = normalize_key(name, options)
             res = collection.binary.decrement(
               key, ::Couchbase::Options::Decrement(delta: amount, expiry: expires_in, initial: initial)
             )
@@ -222,10 +226,11 @@ module ActiveSupport
       #
       # When +use_flush+ option set to +true+ it will flush the bucket. Otherwise, it uses N1QL query
       # and relies on default index.
-      def clear(use_flush: false, **_options)
+      def clear(options = nil, use_flush: false, **_options)
+        use_flush ||= options[:use_flush] if options.is_a?(Hash)
         failsafe(:clear) do
           if use_flush
-            cluster.buckets.flush_bucket(@couchbase_options[:bucket_name])
+            cluster.buckets.flush_bucket(@couchbase_options[:bucket])
           else
             operation_options = ::Couchbase::Options::Query.new
             mutation_state = @mutations.mutation_state
@@ -302,6 +307,7 @@ module ActiveSupport
           # Add few minutes to expiry in the future to support race condition TTLs on read
           expires_in += 5.minutes
         end
+        expires_in = expires_in.ceil if expires_in.is_a?(Float)
         failsafe(:write_entry, returning: false) do
           res = collection.upsert(key, payload, ::Couchbase::Options::Upsert(transcoder: nil, expiry: expires_in))
           @mutations.record(res.mutation_token)
@@ -319,6 +325,7 @@ module ActiveSupport
           # Add few minutes to expiry in the future to support race condition TTLs on read
           expires_in += 5.minutes
         end
+        expires_in = expires_in.ceil if expires_in.is_a?(Float)
         operation_options = ::Couchbase::Options::UpsertMulti(transcoder: nil, expiry: expires_in)
         failsafe(:write_multi_entries, returning: nil) do
           successful = collection.upsert_multi(serialize_entries(entries, **options), operation_options).select(&:success?)
@@ -369,7 +376,7 @@ module ActiveSupport
         if key && key.bytesize > MAX_KEY_BYTESIZE
           suffix = ":sha2:#{::Digest::SHA2.hexdigest(key)}"
           truncate_at = MAX_KEY_BYTESIZE - suffix.bytesize
-          "#{key.mb_chars.limit(truncate_at)}#{suffix}"
+          "#{key.byteslice(0, truncate_at).scrub('')}#{suffix}"
         else
           key
         end

@@ -18,7 +18,7 @@ require_relative "../test_helper"
 
 require "rack"
 
-require "active_support"
+require "active_support/all"
 require "active_support/cache"
 require "active_support/test_case"
 require "active_support/testing/method_call_assertions"

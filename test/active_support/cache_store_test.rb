@@ -18,6 +18,8 @@ require_relative "../test_helper"
 
 require "active_support"
 require "logger"
+require "open3"
+require "rbconfig"
 
 module Couchbase
   class CacheStoreTest < Minitest::Test
@@ -83,6 +85,7 @@ module Couchbase
       assert_equal 42, @cache.increment(name3, initial: 42)
       assert_equal 43, @cache.increment(name3, initial: 42)
       assert_equal 45, @cache.increment(name3, 2, initial: 42)
+      assert_equal 46, @cache.increment(name3, 1, expires_in: 10.5, initial: 42)
     end
 
     def test_decrement
@@ -97,6 +100,7 @@ module Couchbase
       assert_equal 42, @cache.decrement(name3, initial: 42)
       assert_equal 41, @cache.decrement(name3, initial: 42)
       assert_equal 39, @cache.decrement(name3, 2, initial: 42)
+      assert_equal 38, @cache.decrement(name3, 1, expires_in: 10.5, initial: 42)
     end
 
     def test_delete_matched
@@ -191,6 +195,48 @@ module Couchbase
       assert_equal 2, success_count
       assert_equal "value_foo", @cache.read(foo)
       assert_equal "value_bar", @cache.read(bar)
+    end
+
+    def test_clear_with_use_flush_passes_bucket_name
+      flushed = []
+      fake_buckets = Object.new
+      fake_buckets.define_singleton_method(:flush_bucket) { |name| flushed << name }
+      fake_cluster = Object.new
+      fake_cluster.define_singleton_method(:buckets) { fake_buckets }
+      fake_cluster.define_singleton_method(:disconnect) { nil }
+
+      store = ActiveSupport::Cache::CouchbaseStore.new(
+        connection_string: env.connection_string,
+        username: env.username,
+        password: env.password,
+        bucket: "cache_bucket",
+      )
+      store.instance_variable_set(:@cluster, fake_cluster)
+
+      store.clear(use_flush: true)
+      store.clear({use_flush: true})
+
+      assert_equal %w[cache_bucket cache_bucket], flushed
+    end
+
+    def test_standalone_require_without_active_support_all
+      lib_dir = File.expand_path("../../lib", __dir__)
+      script = <<~RUBY
+        require "active_support/cache/couchbase_store"
+        store = ActiveSupport::Cache::CouchbaseStore.new(
+          connection_string: "couchbase://localhost",
+          username: "Administrator",
+          password: "password",
+          bucket: "default",
+        )
+        abort("expected 5.minutes") unless 5.minutes == 300
+        abort("expected blank?") unless "".blank?
+        abort("expected CouchbaseStore") unless store.is_a?(ActiveSupport::Cache::CouchbaseStore)
+      RUBY
+
+      out, status = Open3.capture2e(RbConfig.ruby, "-I#{lib_dir}", "-e", script)
+
+      assert_predicate status, :success?, out
     end
   end
 end
