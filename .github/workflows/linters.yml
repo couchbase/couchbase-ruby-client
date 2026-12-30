@@ -59,6 +59,8 @@ jobs:
         run: ruby bin/check-action-pins.rb
       - name: Check the FIT performer version derivation
         run: ruby bin/fit-performer-version.rb selftest
+      - name: Verify the PR FIT performer script against its fixtures
+        run: ruby bin/fit-performer-pr.rb --self-test
 
   version:
     runs-on: ubuntu-24.04

@@ -1,0 +1,139 @@
+name: PR FIT performer publish
+
+# Verifies the triggering PR on the default branch, pushes the OCI image built
+# by pr-fit-performer.yml to GHCR under sha-<12> and <TICKET-ID> via skopeo,
+# and upserts a single PR comment. Never checks out or executes PR code.
+# prune-stale-images.yml deletes both tags 7 days after the last push.
+
+permissions: {}
+
+env:
+  TICKET_PREFIX: RCBC
+  SDK_NAME: ruby
+  FIT_WORKFLOW: fit-tests.yml
+
+on: # zizmor: ignore[dangerous-triggers]
+  workflow_run:
+    workflows: [PR FIT performer]
+    types: [completed]
+
+jobs:
+  # Read-only with no concurrency group so skipped upstream runs never cancel an
+  # active publish job for the same PR.
+  prepare:
+    name: Verify pull request and resolve ticket tag
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.resolve.outputs.skip || 'true' }}
+      pr-number: ${{ steps.resolve.outputs.pr-number }}
+      commit-sha: ${{ steps.resolve.outputs.commit-sha }}
+      tag: ${{ steps.resolve.outputs.tag }}
+
+    steps:
+      - name: Check whether upstream build uploaded artifacts
+        id: upstream
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          ready=$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${WORKFLOW_RUN_ID}/artifacts" \
+            --jq 'any(.artifacts[]; .name == "pr-fit-performer-meta" and .expired == false) and any(.artifacts[]; .name == "pr-fit-performer-image" and .expired == false)')
+          echo "ready=${ready}" >> "${GITHUB_OUTPUT}"
+
+      - name: Download pull request metadata
+        if: steps.upstream.outputs.ready == 'true'
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pr-fit-performer-meta
+          path: ${{ runner.temp }}/pr-meta
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Check out helper script from default branch
+        if: steps.upstream.outputs.ready == 'true'
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: bin/fit-performer-pr.rb
+          sparse-checkout-cone-mode: false
+
+      - name: Verify pull request and resolve ticket tag
+        id: resolve
+        if: steps.upstream.outputs.ready == 'true'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_ACTOR: ${{ github.event.workflow_run.actor.login }}
+          TRIGGERING_ACTOR: ${{ github.event.workflow_run.triggering_actor.login }}
+        run: ruby bin/fit-performer-pr.rb prepare "${RUNNER_TEMP}/pr-meta"
+
+  publish:
+    name: Push PR FIT performer image and comment
+    needs: prepare
+    if: needs.prepare.outputs.skip == 'false'
+    concurrency:
+      group: pr-fit-performer-publish-pr-${{ needs.prepare.outputs.pr-number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+      pull-requests: write
+
+    steps:
+      - name: Check out helper script from default branch
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: bin/fit-performer-pr.rb
+          sparse-checkout-cone-mode: false
+
+      - name: Download FIT performer OCI image
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pr-fit-performer-image
+          path: ${{ runner.temp }}/pr-image
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Push OCI image to GHCR and apply ticket tag
+        id: push
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_ACTOR: ${{ github.actor }}
+          GITHUB_REPOSITORY_OWNER: ${{ github.repository_owner }}
+          COMMIT_SHA: ${{ needs.prepare.outputs.commit-sha }}
+          TICKET_TAG: ${{ needs.prepare.outputs.tag }}
+        run: ruby bin/fit-performer-pr.rb push "${RUNNER_TEMP}/pr-image/image.tar"
+
+      - name: Comment on pull request
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.push.outputs.image }}
+          PR_NUMBER: ${{ needs.prepare.outputs.pr-number }}
+          COMMIT_SHA: ${{ needs.prepare.outputs.commit-sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+        run: ruby bin/fit-performer-pr.rb comment

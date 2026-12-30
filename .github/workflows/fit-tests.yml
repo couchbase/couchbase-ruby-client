@@ -24,9 +24,19 @@ on:
         type: string
         default: ci
 
+      performer_tag:
+        description: Tag of the ruby-fit-performer image to test against.
+        required: false
+        type: string
+        default: main
+
   workflow_call:
     inputs:
       preset:
+        required: false
+        type: string
+
+      performer_tag:
         required: false
         type: string
 
@@ -46,5 +56,5 @@ jobs:
     with:
       preset: ${{ inputs.preset || vars.FIT_CLI_PRESET || 'op-multi-lite' }}
       collect_extra_diagnostics: ${{ inputs.collect_extra_diagnostics != false }}
-      performer: 'ruby-fit-performer:main'
+      performer: ruby-fit-performer:${{ inputs.performer_tag || 'main' }}
       channel: ${{ inputs.channel || vars.FIT_CLI_CHANNEL || 'ci' }}
