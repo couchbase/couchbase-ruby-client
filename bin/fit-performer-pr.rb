@@ -445,7 +445,7 @@ class FitPerformerPr
         Run FIT locally against this PR:
 
         ```sh
-        fit run preset <preset-name> --performer #{performer}
+        fit run preset --performer #{performer} <preset-name>
         ```
 
         Or run it from the workflow [here](#{workflow_url}) with `#{valid_input}: #{parts[:tag]}`.
@@ -1056,7 +1056,7 @@ class FitPerformerPr
       assert("comment marker", body.start_with?("#{MARKER}\n"))
       assert("comment short sha", body.include?("Published for `#{SHA[0, 12]}`:"))
       assert("comment full image", body.include?("\nghcr.io/couchbase/cxx-fit-performer:CXXCBC-1234\n"))
-      assert("comment performer", body.include?("--performer cxx-fit-performer:CXXCBC-1234"))
+      assert("comment performer", body.include?("fit run preset --performer cxx-fit-performer:CXXCBC-1234 <preset-name>"))
       expected_link = "[here](https://github.com/couchbase/couchbase-cxx-client/actions/workflows/fit-test.yml) " \
                       "with `performer_tag: CXXCBC-1234`."
       assert("comment workflow link", body.include?(expected_link))
@@ -1069,7 +1069,7 @@ class FitPerformerPr
         fit_workflow: "fit-tests.yml",
       )
       assert("ruby comment parameterized",
-             ruby_body.include?("--performer ruby-fit-performer:RCBC-555") &&
+             ruby_body.include?("fit run preset --performer ruby-fit-performer:RCBC-555 <preset-name>") &&
              ruby_body.include?("/actions/workflows/fit-tests.yml"))
 
       php_body = FitPerformerPr.render_comment(
