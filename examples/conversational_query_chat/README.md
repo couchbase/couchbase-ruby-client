@@ -48,7 +48,7 @@ Use `couchbases://` (TLS) for non-local clusters so cluster passwords and API ke
 
 - **Couchbase Server 8.5+** with Data, Index, and Query services running.
 - **Classic protocol**: connect over `couchbase://` (local development) or `couchbases://` (recommended for remote clusters). The SDK rejects `couchbase2://` with `Couchbase::Error::FeatureNotAvailable`.
-- **Ruby 3.2+** with the `couchbase` gem (3.10.0+) or a compiled checkout of this repository.
+- **Ruby 3.3+** with the `couchbase` gem (3.10.0+) or a compiled checkout of this repository.
 - **Model access**: a local OpenAI-compatible server (such as Ollama), a provider API key, a Query credential store entry, or Capella iQ credentials.
 
 ## Cluster Setup

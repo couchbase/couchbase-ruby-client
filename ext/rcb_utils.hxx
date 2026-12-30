@@ -219,8 +219,8 @@ cb_wait_for_future(Future&& f) -> decltype(f.get())
     // A trap handler run by a retry's interrupt check can clear errinfo by rescuing, so a raised
     // exception is restored before ruby_jump carries the interrupt to cb_method. Trap handlers run
     // only on the main thread, which never receives a kill interrupt. errinfo holds an Exception
-    // only after a raise: a kill leaves an Integer, and a throw (Timeout on Ruby 3.2 uses catch
-    // and throw) leaves internal throw data, which rb_obj_is_kind_of cannot read.
+    // only after a raise: a kill leaves an Integer, and a throw leaves internal throw data, which
+    // rb_obj_is_kind_of cannot read.
     if (RB_TYPE_P(interrupt, T_OBJECT) && rb_obj_is_kind_of(interrupt, rb_eException) == Qtrue) {
       rb_set_errinfo(interrupt);
     }
