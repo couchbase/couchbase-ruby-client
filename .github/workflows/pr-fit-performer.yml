@@ -1,0 +1,118 @@
+name: PR FIT performer
+
+# Builds the PR FIT performer OCI image with a read-only token and uploads it as
+# an artifact for pr-fit-performer-publish.yml (workflow_run on the default
+# branch), so fork PR code never runs with write permissions.
+
+permissions: {}
+
+env:
+  TICKET_PREFIX: RCBC
+  SDK_NAME: ruby
+  DOCKERFILE: fit-performer/Dockerfile
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'lib/**'
+      - 'ext/**'
+      - 'couchbase-opentelemetry/**'
+      - 'fit-performer/**'
+      - 'task/**'
+      - 'Gemfile'
+      - 'couchbase.gemspec'
+      - 'Rakefile'
+      - 'bin/fit-performer-*.rb'
+      - '.github/workflows/pr-fit-performer.yml'
+      - '.github/workflows/pr-fit-performer-publish.yml'
+
+jobs:
+  build:
+    name: Build PR FIT performer image
+    # Skip untrusted forks before spinning up a runner.
+    # pr-fit-performer-publish.yml re-enforces this trust gate on main.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository ||
+      (
+        contains(fromJSON('["OWNER","MEMBER"]'), github.event.pull_request.author_association) &&
+        github.event.pull_request.head.repo.owner.login == github.event.pull_request.user.login &&
+        github.actor == github.event.pull_request.user.login &&
+        github.triggering_actor == github.event.pull_request.user.login
+      )
+    concurrency:
+      group: pr-fit-performer-build-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+
+    steps:
+      # Check out the exact PR head SHA from the base repository so origin keeps
+      # upstream release tags for bin/fit-performer-version.rb write.
+      - name: Check out pull request head
+        timeout-minutes: 10
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Resolve ticket tag
+        id: resolve
+        timeout-minutes: 5
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: ruby bin/fit-performer-pr.rb resolve-tag
+
+      - name: Unshallow pull request commit and tags
+        if: steps.resolve.outputs.skip == 'false'
+        timeout-minutes: 5
+        env:
+          COMMIT_SHA: ${{ steps.resolve.outputs.commit-sha }}
+        run: |
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            git fetch --quiet --unshallow --tags --no-recurse-submodules origin "${COMMIT_SHA}"
+          fi
+
+      - name: Build OCI image archive
+        if: steps.resolve.outputs.skip == 'false'
+        timeout-minutes: 75
+        env:
+          PR_NUMBER: ${{ steps.resolve.outputs.pr-number }}
+          COMMIT_SHA: ${{ steps.resolve.outputs.commit-sha }}
+        run: ruby bin/fit-performer-pr.rb build "${RUNNER_TEMP}/pr-image/image.tar"
+
+      - name: Record pull request metadata
+        if: steps.resolve.outputs.skip == 'false'
+        timeout-minutes: 5
+        env:
+          PR_NUMBER: ${{ steps.resolve.outputs.pr-number }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/pr-meta"
+          printf '%s\n' "${PR_NUMBER}" > "${RUNNER_TEMP}/pr-meta/pr-number"
+
+      - name: Upload pull request metadata
+        if: steps.resolve.outputs.skip == 'false'
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-fit-performer-meta
+          path: ${{ runner.temp }}/pr-meta
+          retention-days: 1
+          overwrite: true
+
+      - name: Upload FIT performer OCI image
+        if: steps.resolve.outputs.skip == 'false'
+        timeout-minutes: 10
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-fit-performer-image
+          path: ${{ runner.temp }}/pr-image
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
