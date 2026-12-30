@@ -63,17 +63,21 @@ cb_ConversationalChatState_free(void* ptr)
   delete static_cast<cb_conversational_chat_state_data*>(ptr);
 }
 
-const rb_data_type_t cb_conversational_chat_state_type {
-  .wrap_struct_name = "Couchbase/Backend/ConversationalChatState",
-  .function = {
-    .dmark = nullptr,
-    .dfree = cb_ConversationalChatState_free,
-  },
-  .data = nullptr,
-#ifdef RUBY_TYPED_FREE_IMMEDIATELY
-  .flags = RUBY_TYPED_FREE_IMMEDIATELY,
-#endif
-};
+std::size_t
+cb_ConversationalChatState_memsize(const void* ptr)
+{
+  const auto* data = static_cast<const cb_conversational_chat_state_data*>(ptr);
+  return sizeof(*data);
+}
+
+const rb_data_type_t cb_conversational_chat_state_type = []() constexpr {
+  rb_data_type_t type{};
+  type.wrap_struct_name = "Couchbase/Backend/ConversationalChatState";
+  type.function.dfree = cb_ConversationalChatState_free;
+  type.function.dsize = cb_ConversationalChatState_memsize;
+  type.flags = RUBY_TYPED_FREE_IMMEDIATELY | RUBY_TYPED_WB_PROTECTED;
+  return type;
+}();
 
 auto
 wrap_chat_state(std::shared_ptr<core::impl::chat_state> state) -> VALUE

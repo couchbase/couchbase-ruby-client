@@ -44,12 +44,6 @@ cb_hdr_histogram_close(cb_hdr_histogram_data* hdr_histogram_data)
 }
 
 void
-cb_HdrHistogramC_mark(void* /* ptr */)
-{
-  /* no embedded ruby objects -- no mark */
-}
-
-void
 cb_HdrHistogramC_free(void* ptr)
 {
   auto* hdr_histogram_data = static_cast<cb_hdr_histogram_data*>(ptr);
@@ -65,24 +59,14 @@ cb_HdrHistogramC_memsize(const void* ptr)
   return sizeof(*hdr_histogram_data);
 }
 
-const rb_data_type_t cb_hdr_histogram_type{
-  "Couchbase/Utils/HdrHistogramC",
-  {
-    cb_HdrHistogramC_mark,
-    cb_HdrHistogramC_free,
-    cb_HdrHistogramC_memsize,
-// only one reserved field when GC.compact implemented
-#ifdef T_MOVED
-    nullptr,
-#endif
-    {},
-  },
-#ifdef RUBY_TYPED_FREE_IMMEDIATELY
-  nullptr,
-  nullptr,
-  RUBY_TYPED_FREE_IMMEDIATELY,
-#endif
-};
+const rb_data_type_t cb_hdr_histogram_type = []() constexpr {
+  rb_data_type_t type{};
+  type.wrap_struct_name = "Couchbase/Utils/HdrHistogramC";
+  type.function.dfree = cb_HdrHistogramC_free;
+  type.function.dsize = cb_HdrHistogramC_memsize;
+  type.flags = RUBY_TYPED_FREE_IMMEDIATELY | RUBY_TYPED_WB_PROTECTED;
+  return type;
+}();
 
 VALUE
 cb_HdrHistogramC_allocate(VALUE klass)
