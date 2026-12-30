@@ -49,6 +49,44 @@ module Couchbase
         assert_equal 25 * 1024 * 1024, args["grpc.max_receive_message_length"]
       end
 
+      def test_grpc_call_metadata_basic_auth
+        metadata = ConnectOptions.new(username: "Administrator", password: "password").grpc_call_metadata
+
+        assert_equal({"authorization" => ["Basic QWRtaW5pc3RyYXRvcjpwYXNzd29yZA=="]}, metadata)
+
+        utf8_metadata = ConnectOptions.new(username: "üser", password: "pässwörd").grpc_call_metadata
+
+        assert_equal({"authorization" => ["Basic w7xzZXI6cMOkc3N3w7ZyZA=="]}, utf8_metadata)
+
+        long_user = "user_" * 12
+        long_pass = "pass_" * 12
+        long_metadata = ConnectOptions.new(username: long_user, password: long_pass).grpc_call_metadata
+        header = long_metadata.fetch("authorization").first
+
+        refute_includes header, "\n"
+        assert_equal "#{long_user}:#{long_pass}", header.delete_prefix("Basic ").unpack1("m0")
+        assert_empty ConnectOptions.new(username: "Administrator").grpc_call_metadata
+        assert_empty ConnectOptions.new(password: "password").grpc_call_metadata
+        assert_empty ConnectOptions.new.grpc_call_metadata
+      end
+
+      def test_connect_options_loads_without_base64_gem
+        require "open3"
+        require "rbconfig"
+
+        lib_dir = File.expand_path("../../..", ConnectOptions.instance_method(:grpc_call_metadata).source_location.first)
+        script = <<~RUBY
+          require "couchbase/protostellar/connect_options"
+          abort("base64 was loaded") if defined?(Base64)
+          metadata = Couchbase::Protostellar::ConnectOptions.new(username: "Administrator", password: "password").grpc_call_metadata
+          abort("unexpected: \#{metadata.inspect}") unless metadata == {"authorization" => ["Basic QWRtaW5pc3RyYXRvcjpwYXNzd29yZA=="]}
+        RUBY
+
+        out, status = Open3.capture2e(RbConfig.ruby, "--disable-gems", "-I#{lib_dir}", "-e", script)
+
+        assert_predicate status, :success?, out
+      end
+
       def test_channel_receives_payload_larger_than_grpc_default_4_mib
         skip("grpc gem is unavailable on this platform") unless PROTOSTELLAR_CONNECT_OPTIONS_GRPC_AVAILABLE
 

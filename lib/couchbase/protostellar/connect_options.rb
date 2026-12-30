@@ -14,8 +14,6 @@
 
 # frozen_string_literal: true
 
-require "base64"
-
 require_relative "timeouts"
 
 module Couchbase
@@ -52,7 +50,8 @@ module Couchbase
 
       def grpc_call_metadata
         if @username && @password
-          {"authorization" => ["Basic #{Base64.strict_encode64("#{@username}:#{@password}")}"]}
+          encoded = ["#{@username}:#{@password}"].pack("m0")
+          {"authorization" => ["Basic #{encoded}"]}
         else
           {}
         end
