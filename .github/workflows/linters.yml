@@ -61,6 +61,8 @@ jobs:
         run: ruby bin/fit-performer-version.rb selftest
       - name: Verify the PR FIT performer script against its fixtures
         run: ruby bin/fit-performer-pr.rb --self-test
+      - name: Verify the ccache installer script against its fixtures
+        run: ruby bin/install-ccache.rb --self-test
 
   version:
     runs-on: ubuntu-24.04
@@ -172,10 +174,6 @@ jobs:
       - name: Install dependencies
         timeout-minutes: 15
         run: ./bin/install-packages --llvm "${LLVM_VERSION}" libssl-dev cmake libcurl4-openssl-dev libprotobuf-dev libgrpc-dev gdb clang-"${LLVM_VERSION}" clang-tools-"${LLVM_VERSION}"
-      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
-        with:
-          max-size: 2G
-          key: ${{ github.job }}
       - name: Run scan build
         run: ./bin/check-clang-static-analyzer
         env:
