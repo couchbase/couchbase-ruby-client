@@ -26,7 +26,13 @@ module CacheInstrumentationBehavior
 
     assert_equal %w[ cache_write_multi.active_support ], events.map(&:name)
     assert_nil events[0].payload[:super_operation]
-    assert_equal({ key_1 => value_1, key_2 => value_2 }, events[0].payload[:key])
+    assert_equal(
+      {
+        @cache.send(:normalize_key, key_1, {}) => value_1,
+        @cache.send(:normalize_key, key_2, {}) => value_2,
+      },
+      events[0].payload[:key],
+    )
   end
 
   def test_instrumentation_with_fetch_multi_as_super_operation
@@ -43,8 +49,8 @@ module CacheInstrumentationBehavior
 
     assert_equal %w[ cache_read_multi.active_support ], events.map(&:name)
     assert_equal :fetch_multi, events[0].payload[:super_operation]
-    assert_equal [key_2, key_1], events[0].payload[:key]
-    assert_equal [key_1], events[0].payload[:hits]
+    assert_equal [@cache.send(:normalize_key, key_2, {}), @cache.send(:normalize_key, key_1, {})], events[0].payload[:key]
+    assert_equal [@cache.send(:normalize_key, key_1, {})], events[0].payload[:hits]
     assert_equal @cache.class.name, events[0].payload[:store]
   end
 
@@ -55,11 +61,7 @@ module CacheInstrumentationBehavior
       @cache.fetch_multi() { |key| key * 2 }
     end
 
-    assert_equal %w[ cache_read_multi.active_support ], events.map(&:name)
-    assert_equal :fetch_multi, events[0].payload[:super_operation]
-    assert_equal [], events[0].payload[:key]
-    assert_equal [], events[0].payload[:hits]
-    assert_equal @cache.class.name, events[0].payload[:store]
+    assert_empty events
   end
 
   def test_read_multi_instrumentation
@@ -75,8 +77,8 @@ module CacheInstrumentationBehavior
     end
 
     assert_equal %w[ cache_read_multi.active_support ], events.map(&:name)
-    assert_equal [key_2, key_1], events[0].payload[:key]
-    assert_equal [key_1], events[0].payload[:hits]
+    assert_equal [@cache.send(:normalize_key, key_2, {}), @cache.send(:normalize_key, key_1, {})], events[0].payload[:key]
+    assert_equal [@cache.send(:normalize_key, key_1, {})], events[0].payload[:hits]
     assert_equal @cache.class.name, events[0].payload[:store]
   end
 
@@ -87,9 +89,32 @@ module CacheInstrumentationBehavior
       @cache.read_multi()
     end
 
-    assert_equal %w[ cache_read_multi.active_support ], events.map(&:name)
-    assert_equal [], events[0].payload[:key]
-    assert_equal [], events[0].payload[:hits]
+    assert_empty events
+  end
+
+  def test_increment_instrumentation
+    key = SecureRandom.uuid
+    @cache.write(key, 0, raw: true)
+
+    events = with_instrumentation "increment" do
+      @cache.increment(key)
+    end
+
+    assert_equal %w[ cache_increment.active_support ], events.map(&:name)
+    assert_equal @cache.send(:normalize_key, key, {}), events[0].payload[:key]
+    assert_equal @cache.class.name, events[0].payload[:store]
+  end
+
+  def test_decrement_instrumentation
+    key = SecureRandom.uuid
+    @cache.write(key, 1, raw: true)
+
+    events = with_instrumentation "decrement" do
+      @cache.decrement(key)
+    end
+
+    assert_equal %w[ cache_decrement.active_support ], events.map(&:name)
+    assert_equal @cache.send(:normalize_key, key, {}), events[0].payload[:key]
     assert_equal @cache.class.name, events[0].payload[:store]
   end
 
