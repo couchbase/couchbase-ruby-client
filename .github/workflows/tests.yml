@@ -36,7 +36,7 @@ jobs:
           fetch-tags: true
       # Caches are scoped by branch: a pull request reads the caches of main or
       # release*, but writes caches that only its own runs can read.
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: 3.3
@@ -441,7 +441,7 @@ jobs:
         with:
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.ruby }}
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -493,7 +493,7 @@ jobs:
         with:
           path: pkg/binary/4.0
           name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-linux-4.0
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: 4.0
@@ -523,7 +523,7 @@ jobs:
         with:
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.ruby }}
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -575,7 +575,7 @@ jobs:
         with:
           path: pkg/binary/4.0
           name: couchbase-${{ needs.source.outputs.gem_version }}-aarch64-linux-4.0
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: 4.0
@@ -605,7 +605,7 @@ jobs:
         with:
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.ruby }}
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -659,7 +659,7 @@ jobs:
         with:
           path: pkg/binary/4.0
           name: couchbase-${{ needs.source.outputs.gem_version }}-arm64-darwin-4.0
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: 4.0
@@ -691,7 +691,7 @@ jobs:
           install: binary
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.ruby }}
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -743,7 +743,7 @@ jobs:
         with:
           path: pkg/binary/4.0
           name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-darwin-4.0
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: 4.0
@@ -788,7 +788,7 @@ jobs:
         run: |
           ./bin/install-packages gdb
           sudo sysctl -w kernel.yama.ptrace_scope=0
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -871,7 +871,7 @@ jobs:
           name: couchbase-opentelemetry-${{ needs.source.outputs.otel_gem_version }}
       - name: Use the installed gem instead of lib/
         run: rm -rf lib
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -964,7 +964,7 @@ jobs:
           name: couchbase-opentelemetry-${{ needs.source.outputs.otel_gem_version }}
       - name: Use the installed gem instead of lib/
         run: rm -rf lib
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -1078,7 +1078,7 @@ jobs:
         run: |
           ./bin/install-packages gdb
           sudo sysctl -w kernel.yama.ptrace_scope=0
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: 3.3
@@ -1187,7 +1187,7 @@ jobs:
         run: |
           ./bin/install-packages gdb
           sudo sysctl -w kernel.yama.ptrace_scope=0
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: 3.3
@@ -1259,7 +1259,7 @@ jobs:
           - '3.4'
           - '4.0'
     steps:
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -1307,7 +1307,7 @@ jobs:
         with:
           path: pkg/binary
           pattern: couchbase-${{ needs.source.outputs.gem_version }}-x64-mingw-*
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: 4.0
@@ -1352,7 +1352,7 @@ jobs:
           name: couchbase-opentelemetry-${{ needs.source.outputs.otel_gem_version }}
       - name: Use the installed gem instead of lib/
         run: rm -rf lib
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -1430,7 +1430,7 @@ jobs:
           - '3.4'
           - '4.0'
     steps:
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -1478,7 +1478,7 @@ jobs:
         with:
           path: pkg/binary
           pattern: couchbase-${{ needs.source.outputs.gem_version }}-arm64-mingw-*
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: 4.0
@@ -1522,7 +1522,7 @@ jobs:
           name: couchbase-opentelemetry-${{ needs.source.outputs.otel_gem_version }}
       - name: Use the installed gem instead of lib/
         run: rm -rf lib
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: ${{ matrix.ruby }}
@@ -1612,7 +1612,7 @@ jobs:
         run: |
           ./bin/install-packages libssl-dev gdb
           sudo sysctl -w kernel.yama.ptrace_scope=0
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         timeout-minutes: 10
         with:
           ruby-version: '4.0'
@@ -1768,7 +1768,7 @@ jobs:
         with:
           path: reports
           pattern: junit-*
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
         # Without it the runner image's Ruby is used.
         if: always()
         continue-on-error: true
