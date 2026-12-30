@@ -63,6 +63,8 @@ jobs:
         run: ruby bin/fit-performer-pr.rb --self-test
       - name: Verify the ccache installer script against its fixtures
         run: ruby bin/install-ccache.rb --self-test
+      - name: Verify resolve-cb-alias action against mock server
+        run: ruby .github/actions/resolve-cb-alias/resolve.rb --self-test
 
   version:
     runs-on: ubuntu-24.04
