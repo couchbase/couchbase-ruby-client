@@ -46,8 +46,6 @@
 #include <couchbase/codec/tao_json_serializer.hxx>
 #include <couchbase/codec/transcoder_traits.hxx>
 
-#include <future>
-
 #include <ruby.h>
 
 #include "rcb_backend.hxx"
@@ -112,12 +110,13 @@ cb_Backend_document_get(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::get_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::get_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to fetch document");
@@ -165,12 +164,13 @@ cb_Backend_document_get_any_replica(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::get_any_replica_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::get_any_replica_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to get replica of the document");
@@ -224,12 +224,13 @@ cb_Backend_document_get_replica(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::get_replica_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::get_replica_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       // Overriding the code keeps the Hash error context of the other KV bindings.
@@ -283,12 +284,13 @@ cb_Backend_document_get_all_replicas(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::get_all_replicas_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::get_all_replicas_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to get all replicas for the document");
@@ -362,12 +364,13 @@ cb_Backend_document_get_projected(VALUE self,
       }
     }
 
-    std::promise<core::operations::get_projected_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::get_projected_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable fetch with projections");
@@ -424,12 +427,13 @@ cb_Backend_document_get_and_lock(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::get_and_lock_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::get_and_lock_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable lock and fetch");
@@ -483,12 +487,13 @@ cb_Backend_document_get_and_touch(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::get_and_touch_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::get_and_touch_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable fetch and touch");
@@ -542,12 +547,13 @@ cb_Backend_document_touch(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::touch_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::touch_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to touch");
@@ -596,12 +602,13 @@ cb_Backend_document_exists(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::exists_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::exists_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec() && resp.ctx.ec() != couchbase::errc::key_value::document_not_found) {
       cb_throw_error(resp.ctx, "unable to exists");
@@ -658,12 +665,13 @@ cb_Backend_document_unlock(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::unlock_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::unlock_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to unlock");
@@ -728,27 +736,26 @@ cb_Backend_document_upsert(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::upsert_response> promise;
-    auto f = promise.get_future();
-
-    if (const auto legacy_durability = extract_legacy_durability_constraints(options);
-        legacy_durability.has_value()) {
-      cluster.execute(
-        core::operations::upsert_request_with_legacy_durability{
-          std::move(req),
-          legacy_durability.value().first,
-          legacy_durability.value().second,
-        },
-        [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
-        });
-    } else {
-      cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-    }
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::upsert_response>(
+      [&](auto complete) {
+        if (const auto legacy_durability = extract_legacy_durability_constraints(options);
+            legacy_durability.has_value()) {
+          cluster.execute(
+            core::operations::upsert_request_with_legacy_durability{
+              std::move(req),
+              legacy_durability.value().first,
+              legacy_durability.value().second,
+            },
+            [complete = std::move(complete)](auto&& resp) mutable {
+              complete(std::forward<decltype(resp)>(resp));
+            });
+        } else {
+          cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        }
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to upsert");
@@ -807,27 +814,26 @@ cb_Backend_document_append(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::append_response> promise;
-    auto f = promise.get_future();
-
-    if (const auto legacy_durability = extract_legacy_durability_constraints(options);
-        legacy_durability.has_value()) {
-      cluster.execute(
-        core::operations::append_request_with_legacy_durability{
-          std::move(req),
-          legacy_durability.value().first,
-          legacy_durability.value().second,
-        },
-        [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
-        });
-    } else {
-      cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-    }
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::append_response>(
+      [&](auto complete) {
+        if (const auto legacy_durability = extract_legacy_durability_constraints(options);
+            legacy_durability.has_value()) {
+          cluster.execute(
+            core::operations::append_request_with_legacy_durability{
+              std::move(req),
+              legacy_durability.value().first,
+              legacy_durability.value().second,
+            },
+            [complete = std::move(complete)](auto&& resp) mutable {
+              complete(std::forward<decltype(resp)>(resp));
+            });
+        } else {
+          cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        }
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to append");
@@ -886,27 +892,26 @@ cb_Backend_document_prepend(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::prepend_response> promise;
-    auto f = promise.get_future();
-
-    if (const auto legacy_durability = extract_legacy_durability_constraints(options);
-        legacy_durability.has_value()) {
-      cluster.execute(
-        core::operations::prepend_request_with_legacy_durability{
-          std::move(req),
-          legacy_durability.value().first,
-          legacy_durability.value().second,
-        },
-        [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
-        });
-    } else {
-      cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-    }
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::prepend_response>(
+      [&](auto complete) {
+        if (const auto legacy_durability = extract_legacy_durability_constraints(options);
+            legacy_durability.has_value()) {
+          cluster.execute(
+            core::operations::prepend_request_with_legacy_durability{
+              std::move(req),
+              legacy_durability.value().first,
+              legacy_durability.value().second,
+            },
+            [complete = std::move(complete)](auto&& resp) mutable {
+              complete(std::forward<decltype(resp)>(resp));
+            });
+        } else {
+          cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        }
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to prepend");
@@ -971,27 +976,26 @@ cb_Backend_document_replace(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::replace_response> promise;
-    auto f = promise.get_future();
-
-    if (const auto legacy_durability = extract_legacy_durability_constraints(options);
-        legacy_durability.has_value()) {
-      cluster.execute(
-        core::operations::replace_request_with_legacy_durability{
-          std::move(req),
-          legacy_durability.value().first,
-          legacy_durability.value().second,
-        },
-        [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
-        });
-    } else {
-      cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-    }
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::replace_response>(
+      [&](auto complete) {
+        if (const auto legacy_durability = extract_legacy_durability_constraints(options);
+            legacy_durability.has_value()) {
+          cluster.execute(
+            core::operations::replace_request_with_legacy_durability{
+              std::move(req),
+              legacy_durability.value().first,
+              legacy_durability.value().second,
+            },
+            [complete = std::move(complete)](auto&& resp) mutable {
+              complete(std::forward<decltype(resp)>(resp));
+            });
+        } else {
+          cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        }
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to replace");
@@ -1053,26 +1057,26 @@ cb_Backend_document_insert(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::insert_response> promise;
-    auto f = promise.get_future();
-
-    if (const auto legacy_durability = extract_legacy_durability_constraints(options);
-        legacy_durability.has_value()) {
-      cluster.execute(
-        core::operations::insert_request_with_legacy_durability{
-          std::move(req),
-          legacy_durability.value().first,
-          legacy_durability.value().second,
-        },
-        [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
-        });
-    } else {
-      cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-    }
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::insert_response>(
+      [&](auto complete) {
+        if (const auto legacy_durability = extract_legacy_durability_constraints(options);
+            legacy_durability.has_value()) {
+          cluster.execute(
+            core::operations::insert_request_with_legacy_durability{
+              std::move(req),
+              legacy_durability.value().first,
+              legacy_durability.value().second,
+            },
+            [complete = std::move(complete)](auto&& resp) mutable {
+              complete(std::forward<decltype(resp)>(resp));
+            });
+        } else {
+          cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        }
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to insert");
@@ -1126,27 +1130,26 @@ cb_Backend_document_remove(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::remove_response> promise;
-    auto f = promise.get_future();
-
-    if (const auto legacy_durability = extract_legacy_durability_constraints(options);
-        legacy_durability.has_value()) {
-      cluster.execute(
-        core::operations::remove_request_with_legacy_durability{
-          std::move(req),
-          legacy_durability.value().first,
-          legacy_durability.value().second,
-        },
-        [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
-        });
-    } else {
-      cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-    }
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::remove_response>(
+      [&](auto complete) {
+        if (const auto legacy_durability = extract_legacy_durability_constraints(options);
+            legacy_durability.has_value()) {
+          cluster.execute(
+            core::operations::remove_request_with_legacy_durability{
+              std::move(req),
+              legacy_durability.value().first,
+              legacy_durability.value().second,
+            },
+            [complete = std::move(complete)](auto&& resp) mutable {
+              complete(std::forward<decltype(resp)>(resp));
+            });
+        } else {
+          cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        }
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to remove");
@@ -1204,27 +1207,26 @@ cb_Backend_document_increment(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::increment_response> promise;
-    auto f = promise.get_future();
-
-    if (const auto legacy_durability = extract_legacy_durability_constraints(options);
-        legacy_durability.has_value()) {
-      cluster.execute(
-        core::operations::increment_request_with_legacy_durability{
-          std::move(req),
-          legacy_durability.value().first,
-          legacy_durability.value().second,
-        },
-        [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
-        });
-    } else {
-      cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-    }
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::increment_response>(
+      [&](auto complete) {
+        if (const auto legacy_durability = extract_legacy_durability_constraints(options);
+            legacy_durability.has_value()) {
+          cluster.execute(
+            core::operations::increment_request_with_legacy_durability{
+              std::move(req),
+              legacy_durability.value().first,
+              legacy_durability.value().second,
+            },
+            [complete = std::move(complete)](auto&& resp) mutable {
+              complete(std::forward<decltype(resp)>(resp));
+            });
+        } else {
+          cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        }
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to increment");
@@ -1286,27 +1288,26 @@ cb_Backend_document_decrement(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::decrement_response> promise;
-    auto f = promise.get_future();
-
-    if (const auto legacy_durability = extract_legacy_durability_constraints(options);
-        legacy_durability.has_value()) {
-      cluster.execute(
-        core::operations::decrement_request_with_legacy_durability{
-          std::move(req),
-          legacy_durability.value().first,
-          legacy_durability.value().second,
-        },
-        [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
-        });
-    } else {
-      cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-    }
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::decrement_response>(
+      [&](auto complete) {
+        if (const auto legacy_durability = extract_legacy_durability_constraints(options);
+            legacy_durability.has_value()) {
+          cluster.execute(
+            core::operations::decrement_request_with_legacy_durability{
+              std::move(req),
+              legacy_durability.value().first,
+              legacy_durability.value().second,
+            },
+            [complete = std::move(complete)](auto&& resp) mutable {
+              complete(std::forward<decltype(resp)>(resp));
+            });
+        } else {
+          cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        }
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to decrement");
@@ -1398,12 +1399,13 @@ cb_Backend_document_lookup_in(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::lookup_in_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::lookup_in_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to perform lookup_in operation");
@@ -1525,12 +1527,13 @@ cb_Backend_document_lookup_in_any_replica(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::lookup_in_any_replica_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::lookup_in_any_replica_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to perform lookup_in_any_replica operation");
@@ -1656,12 +1659,13 @@ cb_Backend_document_lookup_in_all_replicas(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::lookup_in_all_replicas_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::lookup_in_all_replicas_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to perform lookup_in_all_replicas operation");
@@ -1877,27 +1881,26 @@ cb_Backend_document_mutate_in(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::mutate_in_response> promise;
-    auto f = promise.get_future();
-
-    if (const auto legacy_durability = extract_legacy_durability_constraints(options);
-        legacy_durability.has_value()) {
-      cluster.execute(
-        core::operations::mutate_in_request_with_legacy_durability{
-          std::move(req),
-          legacy_durability.value().first,
-          legacy_durability.value().second,
-        },
-        [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
-        });
-    } else {
-      cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-    }
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::mutate_in_response>(
+      [&](auto complete) {
+        if (const auto legacy_durability = extract_legacy_durability_constraints(options);
+            legacy_durability.has_value()) {
+          cluster.execute(
+            core::operations::mutate_in_request_with_legacy_durability{
+              std::move(req),
+              legacy_durability.value().first,
+              legacy_durability.value().second,
+            },
+            [complete = std::move(complete)](auto&& resp) mutable {
+              complete(std::forward<decltype(resp)>(resp));
+            });
+        } else {
+          cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        }
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts());
     if (resp.ctx.ec()) {
       cb_throw_error(resp.ctx, "unable to mutate_in");

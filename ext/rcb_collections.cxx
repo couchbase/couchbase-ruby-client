@@ -25,7 +25,6 @@
 
 #include <spdlog/fmt/bundled/core.h>
 
-#include <future>
 #include <memory>
 
 #include <ruby.h>
@@ -52,12 +51,13 @@ cb_Backend_scope_get_all(VALUE self, VALUE bucket_name, VALUE options, VALUE obs
     core::operations::management::scope_get_all_request req{ cb_string_new(bucket_name) };
     cb_extract_timeout(req, options);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::scope_get_all_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::scope_get_all_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(
@@ -117,12 +117,13 @@ cb_Backend_scope_create(VALUE self,
                                                             cb_string_new(scope_name) };
     cb_extract_timeout(req, options);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::scope_create_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::scope_create_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
     if (resp.ctx.ec) {
@@ -159,12 +160,13 @@ cb_Backend_scope_drop(VALUE self,
                                                           cb_string_new(scope_name) };
     cb_extract_timeout(req, options);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::scope_drop_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::scope_drop_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx,
@@ -232,12 +234,13 @@ cb_Backend_collection_create(VALUE self,
     }
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::collection_create_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::collection_create_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx,
@@ -306,12 +309,13 @@ cb_Backend_collection_update(VALUE self,
     }
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::collection_update_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::collection_update_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx,
@@ -352,12 +356,13 @@ cb_Backend_collection_drop(VALUE self,
     cb_extract_timeout(req, options);
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::collection_drop_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::collection_drop_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx,

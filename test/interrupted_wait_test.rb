@@ -143,4 +143,64 @@ module Couchbase
       File.read("/proc/self/statm").split[1].to_i * Etc.sysconf(Etc::SC_PAGESIZE)
     end
   end
+
+  class InterruptedMultiWaitTest < Minitest::Test
+    include TestUtilities
+
+    def setup
+      skip("#{name}: #{Couchbase::Protostellar::NAME} does not use cb_await") if env.protostellar?
+      connect
+      @collection = @cluster.bucket(env.bucket).default_collection
+    end
+
+    def teardown
+      disconnect
+    end
+
+    def test_upsert_multi_interrupted_by_timeout_on_plain_thread
+      assert_nil Fiber.scheduler
+
+      doc_first = uniq_id(:multi_interrupt_first)
+      doc_second = uniq_id(:multi_interrupt_second)
+      doc_after = uniq_id(:multi_interrupt_after)
+      @collection.upsert(doc_first, {"v" => 0})
+      @collection.upsert(doc_second, {"v" => 0})
+
+      lock_first = @collection.get_and_lock(doc_first, 1)
+      lock_second = @collection.get_and_lock(doc_second, 15)
+
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      assert_raises(Timeout::Error) do
+        Timeout.timeout(0.1) do
+          @collection.upsert_multi(
+            [[doc_first, {"v" => 1}], [doc_second, {"v" => 2}]],
+            Options::UpsertMulti.new(timeout: 10_000),
+          )
+        end
+      end
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+      assert_operator elapsed, :<, 7.0, "Expected Timeout::Error after first lock expired, took #{elapsed.round(2)}s"
+
+      @collection.upsert(doc_after, {"ok" => true})
+
+      assert_equal({"ok" => true}, @collection.get(doc_after).content)
+    ensure
+      begin
+        @collection&.unlock(doc_second, lock_second.cas) if lock_second
+      rescue Error::CouchbaseError
+        nil
+      end
+      begin
+        @collection&.unlock(doc_first, lock_first.cas) if lock_first
+      rescue Error::CouchbaseError
+        nil
+      end
+      [doc_first, doc_second, doc_after].compact.each do |id|
+        @collection&.remove(id)
+      rescue Error::CouchbaseError
+        nil
+      end
+    end
+  end
 end

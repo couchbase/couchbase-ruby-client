@@ -32,6 +32,7 @@
 #include "rcb_observability.hxx"
 #include "rcb_query.hxx"
 #include "rcb_range_scan.hxx"
+#include "rcb_scheduler.hxx"
 #include "rcb_search.hxx"
 #include "rcb_users.hxx"
 #include "rcb_version.hxx"
@@ -54,6 +55,7 @@ Init_libcouchbase(void)
 
   VALUE cBackend = couchbase::ruby::init_backend(mCouchbase);
 
+  couchbase::ruby::init_scheduler(cBackend);
   couchbase::ruby::init_crud(cBackend);
   couchbase::ruby::init_multi(cBackend);
   couchbase::ruby::init_analytics(cBackend);

@@ -30,8 +30,8 @@
 #include <gsl/narrow>
 
 #include <chrono>
-#include <future>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -519,6 +519,42 @@ buffered_result_to_rb(const cq::buffered_result& result) -> VALUE
   return res;
 }
 
+struct stream_cancel_handle {
+  std::mutex mutex{};
+  std::optional<cq::stream> stream{};
+  bool cancelled{ false };
+
+  auto attach(cq::stream s) -> bool
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (cancelled) {
+      return false;
+    }
+    stream = std::move(s);
+    return true;
+  }
+
+  void clear()
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    stream.reset();
+  }
+
+  void cancel()
+  {
+    std::optional<cq::stream> to_cancel{};
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      cancelled = true;
+      to_cancel = std::move(stream);
+      stream.reset();
+    }
+    if (to_cancel) {
+      to_cancel->cancel();
+    }
+  }
+};
+
 VALUE
 cb_Backend_conversational_query(VALUE self,
                                 VALUE prompt,
@@ -550,24 +586,37 @@ cb_Backend_conversational_query(VALUE self,
     auto [controls, parent_span] = extract_query_controls(options, self);
     req.controls = std::move(controls);
 
-    std::promise<cq::buffered_result> promise;
-    auto f = promise.get_future();
-    cluster.conversational_query(
-      std::move(req),
-      [promise = std::move(promise)](cq::stream stream,
-                                     core::error_context::conversational_query ctx) mutable {
-        if (ctx.base.ec) {
-          cq::buffered_result res{};
-          res.ctx = std::move(ctx);
-          promise.set_value(std::move(res));
-          return;
-        }
-        cq::drain(std::move(stream),
-                  [promise = std::move(promise)](cq::buffered_result res) mutable {
-                    promise.set_value(std::move(res));
-                  });
+    auto cancel_handle = std::make_shared<stream_cancel_handle>();
+    auto resp = cb_await<cq::buffered_result>(
+      [&](auto complete) {
+        cluster.conversational_query(
+          std::move(req),
+          [complete = std::move(complete), cancel_handle](
+            cq::stream stream, core::error_context::conversational_query ctx) mutable {
+            if (ctx.base.ec) {
+              cq::buffered_result res{};
+              res.ctx = std::move(ctx);
+              complete(std::move(res));
+              return;
+            }
+            if (complete.is_detached() || !cancel_handle->attach(stream)) {
+              stream.cancel();
+              cq::buffered_result res{};
+              complete(std::move(res));
+              return;
+            }
+            cq::drain(
+              std::move(stream),
+              [complete = std::move(complete), cancel_handle](cq::buffered_result res) mutable {
+                cancel_handle->clear();
+                complete(std::move(res));
+              });
+          });
+      },
+      cb_backend_detached_counter(self),
+      [cancel_handle] {
+        cancel_handle->cancel();
       });
-    auto resp = cb_wait_for_future(f);
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.base.retry_attempts);
     if (resp.ctx.base.ec) {
       cb_throw_error(
@@ -609,13 +658,12 @@ cb_Backend_conversational_query_begin_chat(VALUE self,
     auto [controls, parent_span] = extract_lifecycle_controls(options, self);
     req.controls = std::move(controls);
 
-    std::promise<cq::lifecycle_result> promise;
-    auto f = promise.get_future();
-    cluster.conversational_query_begin_chat(
-      std::move(req), [promise = std::move(promise)](cq::lifecycle_result resp) mutable {
-        promise.set_value(std::move(resp));
-      });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await_drain<cq::lifecycle_result>([&](auto complete) {
+      cluster.conversational_query_begin_chat(
+        std::move(req), [complete = std::move(complete)](cq::lifecycle_result r) mutable {
+          complete(std::move(r));
+        });
+    });
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.base.retry_attempts);
     if (resp.ctx.base.ec) {
       cb_throw_error(resp.ctx,
@@ -698,24 +746,37 @@ cb_Backend_conversational_query_ask(VALUE self,
     auto [controls, parent_span] = extract_query_controls(options, self);
     req.controls = std::move(controls);
 
-    std::promise<cq::buffered_result> promise;
-    auto f = promise.get_future();
-    cluster.conversational_query_ask(
-      std::move(req),
-      [promise = std::move(promise)](cq::stream stream,
-                                     core::error_context::conversational_query ctx) mutable {
-        if (ctx.base.ec) {
-          cq::buffered_result res{};
-          res.ctx = std::move(ctx);
-          promise.set_value(std::move(res));
-          return;
-        }
-        cq::drain(std::move(stream),
-                  [promise = std::move(promise)](cq::buffered_result res) mutable {
-                    promise.set_value(std::move(res));
-                  });
+    auto cancel_handle = std::make_shared<stream_cancel_handle>();
+    auto resp = cb_await<cq::buffered_result>(
+      [&](auto complete) {
+        cluster.conversational_query_ask(
+          std::move(req),
+          [complete = std::move(complete), cancel_handle](
+            cq::stream stream, core::error_context::conversational_query ctx) mutable {
+            if (ctx.base.ec) {
+              cq::buffered_result res{};
+              res.ctx = std::move(ctx);
+              complete(std::move(res));
+              return;
+            }
+            if (complete.is_detached() || !cancel_handle->attach(stream)) {
+              stream.cancel();
+              cq::buffered_result res{};
+              complete(std::move(res));
+              return;
+            }
+            cq::drain(
+              std::move(stream),
+              [complete = std::move(complete), cancel_handle](cq::buffered_result res) mutable {
+                cancel_handle->clear();
+                complete(std::move(res));
+              });
+          });
+      },
+      cb_backend_detached_counter(self),
+      [cancel_handle] {
+        cancel_handle->cancel();
       });
-    auto resp = cb_wait_for_future(f);
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.base.retry_attempts);
     if (resp.ctx.base.ec) {
       cb_throw_error(resp.ctx,
@@ -748,18 +809,17 @@ run_chat_lifecycle(VALUE self,
     auto [controls, parent_span] = extract_lifecycle_controls(options, self);
     req.controls = std::move(controls);
 
-    std::promise<cq::lifecycle_result> promise;
-    auto f = promise.get_future();
-    (cluster.*dispatch)(std::move(req),
-                        [state, expected, close_on_success, promise = std::move(promise)](
-                          cq::lifecycle_result resp) mutable {
-                          state->apply(expected, resp.next_handle);
-                          if (close_on_success && !resp.ctx.base.ec) {
-                            state->close();
-                          }
-                          promise.set_value(std::move(resp));
-                        });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await_drain<cq::lifecycle_result>([&](auto complete) {
+      (cluster.*dispatch)(std::move(req),
+                          [state, expected, close_on_success, complete = std::move(complete)](
+                            cq::lifecycle_result r) mutable {
+                            state->apply(expected, r.next_handle);
+                            if (close_on_success && !r.ctx.base.ec) {
+                              state->close();
+                            }
+                            complete(std::move(r));
+                          });
+    });
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.base.retry_attempts);
     if (resp.ctx.base.ec) {
       cb_throw_error(resp.ctx, format_conversational_error(error_prefix, resp.ctx));

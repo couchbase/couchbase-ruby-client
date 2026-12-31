@@ -32,12 +32,15 @@
 #include <list>
 #include <memory>
 #include <mutex>
+#include <new>
+#include <vector>
 
 #include <ruby.h>
 
 #include "rcb_backend.hxx"
 #include "rcb_exceptions.hxx"
 #include "rcb_logger.hxx"
+#include "rcb_scheduler.hxx"
 #include "rcb_utils.hxx"
 #include "rcb_version.hxx"
 
@@ -47,6 +50,9 @@ namespace
 {
 struct cb_backend_data {
   std::unique_ptr<cluster> instance{ nullptr };
+  std::shared_ptr<std::atomic<std::size_t>> detached_in_flight{
+    std::make_shared<std::atomic<std::size_t>>(0)
+  };
 };
 
 class instance_registry
@@ -64,9 +70,48 @@ public:
     known_instances_.remove(instance);
   }
 
+  void begin_close(cluster* instance, std::shared_ptr<cb_completion_base> completion)
+  {
+    std::scoped_lock lock(instances_mutex_);
+    known_instances_.remove(instance);
+    pending_closes_.push_back(std::move(completion));
+  }
+
+  void end_close(const std::shared_ptr<cb_completion_base>& completion)
+  {
+    std::scoped_lock lock(instances_mutex_);
+    pending_closes_.remove(completion);
+  }
+
   // Returns the rb_protect state of a failed logger flush during prepare, or zero.
   int notify_fork(couchbase::fork_event event)
   {
+    if (event == couchbase::fork_event::prepare) {
+      for (;;) {
+        std::vector<std::shared_ptr<cb_completion_base>> closing{};
+        {
+          std::scoped_lock lock(instances_mutex_);
+          for (const auto& completion : pending_closes_) {
+            if (!completion->is_done_fast()) {
+              closing.push_back(completion);
+            }
+          }
+        }
+        if (closing.empty()) {
+          break;
+        }
+        for (const auto& completion : closing) {
+          completion->wait_blocking();
+        }
+      }
+    }
+    if (event == couchbase::fork_event::child) {
+      {
+        std::scoped_lock lock(instances_mutex_);
+        pending_closes_.clear();
+      }
+      notify_fork_scheduler_hubs_child();
+    }
     if (event != couchbase::fork_event::prepare) {
       init_logger();
     }
@@ -96,6 +141,7 @@ public:
 private:
   std::mutex instances_mutex_;
   std::list<cluster*> known_instances_;
+  std::list<std::shared_ptr<cb_completion_base>> pending_closes_;
 };
 
 instance_registry instances;
@@ -147,6 +193,7 @@ cb_Backend_free(void* ptr)
 {
   auto* backend = static_cast<cb_backend_data*>(ptr);
   cb_backend_close(backend);
+  backend->~cb_backend_data();
   ruby_xfree(backend);
 }
 
@@ -171,7 +218,7 @@ cb_Backend_allocate(VALUE klass)
 {
   cb_backend_data* backend = nullptr;
   VALUE obj = TypedData_Make_Struct(klass, cb_backend_data, &cb_backend_type, backend);
-  backend->instance = nullptr;
+  new (backend) cb_backend_data();
   return obj;
 }
 
@@ -531,17 +578,15 @@ cb_Backend_open(VALUE self, VALUE connstr, VALUE credentials, VALUE options)
 
     warn_if_logging_disabled();
 
-    auto promise =
-      std::make_shared<std::promise<std::pair<couchbase::error, couchbase::cluster>>>();
-    auto f = promise->get_future();
-    couchbase::cluster::connect(
-      connection_string, cluster_options, [promise](auto&& error, auto&& cluster) {
-        promise->set_value({
-          std::forward<decltype(error)>(error),
-          std::forward<decltype(cluster)>(cluster),
-        });
+    auto [error, cluster] =
+      cb_await_drain<std::pair<couchbase::error, couchbase::cluster>>([&](auto complete) {
+        couchbase::cluster::connect(connection_string,
+                                    cluster_options,
+                                    [complete = std::move(complete)](auto&& err, auto&& c) {
+                                      complete(std::make_pair(std::forward<decltype(err)>(err),
+                                                              std::forward<decltype(c)>(c)));
+                                    });
       });
-    auto [error, cluster] = cb_wait_for_future(f);
     if (error) {
       cb_throw_error(
         error, fmt::format("failed to connect to the Couchbase Server \"{}\"", connection_string));
@@ -560,8 +605,26 @@ cb_Backend_close(VALUE self)
 {
   cb_backend_data* backend = nullptr;
   TypedData_Get_Struct(self, cb_backend_data, &cb_backend_type, backend);
-  cb_backend_close(backend);
-  flush_logger();
+  if (auto instance = std::move(backend->instance); instance) {
+    auto state = std::make_shared<cb_completion_state<void>>();
+    instances.begin_close(instance.get(), state);
+    struct pending_close_guard {
+      std::shared_ptr<cb_completion_base> completion;
+      ~pending_close_guard()
+      {
+        instances.end_close(completion);
+      }
+    } guard{ state };
+    auto complete = cb_completer<void>{ state };
+    instance->close([complete = std::move(complete)]() mutable {
+      complete();
+    });
+    cb_await_state_drain(state);
+  } else {
+    cb_protect([] {
+      flush_logger();
+    });
+  }
   return Qnil;
 }
 
@@ -577,12 +640,13 @@ cb_Backend_open_bucket(VALUE self, VALUE bucket, VALUE wait_until_ready)
     std::string name(RSTRING_PTR(bucket), static_cast<std::size_t>(RSTRING_LEN(bucket)));
 
     if (wait) {
-      auto promise = std::make_shared<std::promise<std::error_code>>();
-      auto f = promise->get_future();
-      cluster.open_bucket(name, [promise](std::error_code ec) {
-        promise->set_value(ec);
-      });
-      if (auto ec = cb_wait_for_future(f)) {
+      if (auto ec = cb_await<std::error_code>(
+            [&](auto complete) {
+              cluster.open_bucket(name, [complete = std::move(complete)](std::error_code err) {
+                complete(err);
+              });
+            },
+            cb_backend_detached_counter(self))) {
         cb_throw_error_code(ec, fmt::format("unable open bucket \"{}\"", name));
       }
     } else {
@@ -636,12 +700,23 @@ init_backend(VALUE mCouchbase)
   rb_define_alloc_func(cBackend, cb_Backend_allocate);
   rb_define_method(cBackend, "open", cb_method<cb_Backend_open>::invoke, 3);
   rb_define_method(cBackend, "open_bucket", cb_method<cb_Backend_open_bucket>::invoke, 2);
-  rb_define_method(cBackend, "close", cb_Backend_close, 0);
+  rb_define_method(cBackend, "close", cb_method<cb_Backend_close>::invoke, 0);
   rb_define_method(
     cBackend, "update_credentials", cb_method<cb_Backend_update_credentials>::invoke, 1);
 
   rb_define_singleton_method(cBackend, "notify_fork", cb_method<cb_Backend_notify_fork>::invoke, 1);
   return cBackend;
+}
+
+auto
+cb_backend_detached_counter(VALUE self) -> std::shared_ptr<std::atomic<std::size_t>>
+{
+  if (NIL_P(self) || rb_typeddata_is_kind_of(self, &cb_backend_type) == 0) {
+    return nullptr;
+  }
+  const cb_backend_data* backend = nullptr;
+  TypedData_Get_Struct(self, cb_backend_data, &cb_backend_type, backend);
+  return backend->detached_in_flight;
 }
 
 auto

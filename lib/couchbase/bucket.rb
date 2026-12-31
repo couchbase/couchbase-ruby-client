@@ -155,7 +155,10 @@ module Couchbase
     # With +:online+, the wait also requires the bucket's vbucket map to be placed: every vbucket has its active copy
     # and each replica the data nodes can hold assigned to a node. +:degraded+ only pings.
     #
-    # +Thread#raise+ does not interrupt the wait. It ends on success, on +timeout+, or when the cluster is disconnected.
+    # Without an active +Fiber::Scheduler+, +Thread#raise+ does not interrupt the wait; it ends on success, on
+    # +timeout+, or when the cluster is disconnected. Inside a non-blocking fiber under a +Fiber::Scheduler+, fiber
+    # interrupts (+Timeout.timeout+, +Fiber#raise+) unwind the wait immediately while the underlying ping finishes
+    # asynchronously at its +timeout+. Prefer +timeout+ over Ruby-level +Timeout.timeout+.
     #
     # @param [Integer, #in_milliseconds] timeout the maximum time to wait
     # @param [Options::WaitUntilReady] options

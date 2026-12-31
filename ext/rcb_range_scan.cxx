@@ -31,7 +31,6 @@
 
 #include <spdlog/fmt/bundled/core.h>
 
-#include <future>
 #include <limits>
 #include <new>
 #include <optional>
@@ -57,7 +56,7 @@ struct cb_core_scan_result_data {
   std::unique_ptr<couchbase::core::scan_result> scan_result;
   std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span> parent_span;
   std::shared_ptr<couchbase::core::range_scan_span_tracker> span_tracker;
-  std::future<std::error_code> spans_done_future;
+  std::shared_ptr<cb_completion_state<std::error_code>> spans_done;
   bool cancelled{ false };
 };
 
@@ -73,7 +72,7 @@ cb_CoreScanResult_free(void* ptr)
   }
   data->scan_result.reset();
   data->span_tracker.reset();
-  data->spans_done_future = {};
+  data->spans_done.reset();
   data->parent_span.reset();
   data->cluster.reset();
   data->~cb_core_scan_result_data();
@@ -150,11 +149,11 @@ cb_CoreScanResult_finish_tracing(VALUE self, VALUE observability_handler)
     // Release the orchestrator before waiting so idle partition streams close their spans.
     data->scan_result.reset();
   }
-  if (data->spans_done_future.valid()) {
-    (void)cb_wait_for_future(data->spans_done_future);
+  if (data->spans_done) {
+    (void)cb_await_state_drain(data->spans_done);
   }
   data->span_tracker.reset();
-  data->spans_done_future = {};
+  data->spans_done.reset();
   auto parent_span = std::move(data->parent_span);
   if (!NIL_P(observability_handler)) {
     cb_add_core_spans(observability_handler, std::move(parent_span), std::nullopt, true);
@@ -171,16 +170,24 @@ cb_CoreScanResult_next_item(VALUE self)
     if (data->scan_result == nullptr) {
       return Qnil;
     }
-    std::promise<tl::expected<couchbase::core::range_scan_item, std::error_code>> promise;
-    auto f = promise.get_future();
-    data->scan_result->next([promise = std::move(promise)](couchbase::core::range_scan_item item,
-                                                           std::error_code ec) mutable {
-      if (ec) {
-        return promise.set_value(tl::unexpected(ec));
-      }
-      return promise.set_value(item);
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<tl::expected<couchbase::core::range_scan_item, std::error_code>>(
+      [&](auto complete) {
+        data->scan_result->next(
+          [complete = std::move(complete)](couchbase::core::range_scan_item item,
+                                           std::error_code ec) mutable {
+            if (ec) {
+              complete(tl::unexpected(ec));
+              return;
+            }
+            complete(std::move(item));
+          });
+      },
+      cb_backend_detached_counter(rb_ivar_get(self, rb_intern("@backend"))),
+      [data] {
+        if (data->scan_result != nullptr) {
+          data->scan_result->cancel();
+        }
+      });
     if (!resp.has_value()) {
       // If the error code is range_scan_completed return nil without raising an exception (nil
       // signifies that there are no more items)
@@ -308,16 +315,19 @@ cb_Backend_document_scan_create(VALUE self,
     }
 
     // Getting the vbucket map
-    std::promise<tl::expected<couchbase::core::topology::configuration, std::error_code>> promise;
-    auto f = promise.get_future();
-    cluster.with_bucket_configuration(
-      bucket_name, [promise = std::move(promise)](std::error_code ec, const auto& config) mutable {
-        if (ec) {
-          return promise.set_value(tl::unexpected(ec));
-        }
-        promise.set_value(*config);
-      });
-    auto config = cb_wait_for_future(f);
+    auto config = cb_await<tl::expected<couchbase::core::topology::configuration, std::error_code>>(
+      [&](auto complete) {
+        cluster.with_bucket_configuration(
+          bucket_name,
+          [complete = std::move(complete)](std::error_code ec, const auto& cfg) mutable {
+            if (ec) {
+              complete(tl::unexpected(ec));
+              return;
+            }
+            complete(*cfg);
+          });
+      },
+      cb_backend_detached_counter(self));
     if (!config.has_value()) {
       throw ruby_exception(exc_couchbase_error(),
                            "Cannot perform scan operation. Unable to get bucket configuration");
@@ -400,11 +410,11 @@ cb_Backend_document_scan_create(VALUE self,
       }
     }
 
-    auto spans_done = std::make_shared<std::promise<std::error_code>>();
-    auto spans_done_future = spans_done->get_future();
+    auto spans_done = std::make_shared<cb_completion_state<std::error_code>>();
+    auto spans_done_completer = cb_completer<std::error_code>{ spans_done };
     auto span_tracker = std::make_shared<couchbase::core::range_scan_span_tracker>(
-      [spans_done = std::move(spans_done)](std::error_code ec) mutable {
-        spans_done->set_value(ec);
+      [complete = std::move(spans_done_completer)](std::error_code ec) mutable {
+        complete(ec);
       });
 
     orchestrator_options.parent_span = parent_span;
@@ -423,7 +433,7 @@ cb_Backend_document_scan_create(VALUE self,
     auto resp = orchestrator.scan();
     if (!resp.has_value()) {
       span_tracker->finish(resp.error());
-      (void)cb_wait_for_future(spans_done_future);
+      (void)cb_await_state_drain(spans_done);
       if (!NIL_P(observability_handler)) {
         cb_add_core_spans(observability_handler, std::move(parent_span), std::nullopt, true);
       }
@@ -445,7 +455,7 @@ cb_Backend_document_scan_create(VALUE self,
     data->scan_result = std::make_unique<couchbase::core::scan_result>(resp.value());
     data->parent_span = std::move(parent_span);
     data->span_tracker = std::move(span_tracker);
-    data->spans_done_future = std::move(spans_done_future);
+    data->spans_done = std::move(spans_done);
     return core_scan_result_obj;
 
   } catch (const std::system_error& se) {

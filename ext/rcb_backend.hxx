@@ -18,6 +18,8 @@
 #ifndef COUCHBASE_RUBY_RCB_BACKEND_HXX
 #define COUCHBASE_RUBY_RCB_BACKEND_HXX
 
+#include <atomic>
+#include <cstddef>
 #include <memory>
 
 #include <ruby/internal/value.h>
@@ -40,6 +42,9 @@ cb_backend_to_public_api_cluster(VALUE self) -> couchbase::cluster;
 
 auto
 cb_backend_to_core_api_cluster(VALUE self) -> core::cluster;
+
+auto
+cb_backend_detached_counter(VALUE self) -> std::shared_ptr<std::atomic<std::size_t>>;
 
 VALUE
 init_backend(VALUE mCouchbase);

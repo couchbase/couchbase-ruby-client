@@ -56,6 +56,7 @@ add_library(
   rcb_multi.cxx
   rcb_query.cxx
   rcb_range_scan.cxx
+  rcb_scheduler.cxx
   rcb_search.cxx
   rcb_users.cxx
   rcb_utils.cxx
