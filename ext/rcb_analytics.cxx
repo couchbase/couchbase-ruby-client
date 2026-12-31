@@ -38,7 +38,6 @@
 
 #include <spdlog/fmt/bundled/core.h>
 
-#include <future>
 #include <memory>
 
 #include <ruby.h>
@@ -62,12 +61,13 @@ cb_Backend_analytics_get_pending_mutations(VALUE self, VALUE options, VALUE obse
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::analytics_get_pending_mutations_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_get_pending_mutations_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       if (resp.errors.empty()) {
@@ -104,12 +104,13 @@ cb_Backend_analytics_dataset_get_all(VALUE self, VALUE options, VALUE observabil
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::analytics_dataset_get_all_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_dataset_get_all_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       if (resp.errors.empty()) {
@@ -162,13 +163,13 @@ cb_Backend_analytics_dataset_drop(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::analytics_dataset_drop_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_dataset_drop_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
     if (resp.ctx.ec) {
@@ -215,13 +216,13 @@ cb_Backend_analytics_dataset_create(VALUE self,
     cb_extract_option_string(req.dataverse_name, options, "dataverse_name");
     cb_extract_option_bool(req.ignore_if_exists, options, "ignore_if_exists");
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::analytics_dataset_create_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_dataset_create_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
     if (resp.ctx.ec) {
@@ -263,12 +264,13 @@ cb_Backend_analytics_dataverse_drop(VALUE self,
     req.dataverse_name = cb_string_new(dataverse_name);
     cb_extract_option_bool(req.ignore_if_does_not_exist, options, "ignore_if_does_not_exist");
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::analytics_dataverse_drop_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_dataverse_drop_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       if (resp.errors.empty()) {
@@ -309,12 +311,13 @@ cb_Backend_analytics_dataverse_create(VALUE self,
     req.dataverse_name = cb_string_new(dataverse_name);
     cb_extract_option_bool(req.ignore_if_exists, options, "ignore_if_exists");
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::analytics_dataverse_create_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_dataverse_create_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       if (resp.errors.empty()) {
@@ -346,12 +349,13 @@ cb_Backend_analytics_index_get_all(VALUE self, VALUE options, VALUE observabilit
     core::operations::management::analytics_index_get_all_request req{};
     cb_extract_timeout(req, options);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::analytics_index_get_all_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_index_get_all_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       if (resp.errors.empty()) {
@@ -416,12 +420,13 @@ cb_Backend_analytics_index_create(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::analytics_index_create_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_index_create_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       if (resp.errors.empty()) {
@@ -469,12 +474,13 @@ cb_Backend_analytics_index_drop(VALUE self,
     cb_extract_option_string(req.dataverse_name, options, "dataverse_name");
     cb_extract_option_bool(req.ignore_if_does_not_exist, options, "ignore_if_does_not_exist");
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::analytics_index_drop_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_index_drop_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       if (resp.errors.empty()) {
@@ -514,13 +520,13 @@ cb_Backend_analytics_link_connect(VALUE self, VALUE options, VALUE observability
     cb_extract_option_string(req.dataverse_name, options, "dataverse_name");
     cb_extract_option_bool(req.force, options, "force");
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::analytics_link_connect_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_link_connect_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
     if (resp.ctx.ec) {
@@ -557,13 +563,13 @@ cb_Backend_analytics_link_disconnect(VALUE self, VALUE options, VALUE observabil
     cb_extract_option_string(req.link_name, options, "link_name");
     cb_extract_option_string(req.dataverse_name, options, "dataverse_name");
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::analytics_link_disconnect_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_link_disconnect_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
     if (resp.ctx.ec) {
@@ -660,13 +666,13 @@ cb_Backend_analytics_link_create(VALUE self, VALUE link, VALUE options, VALUE ob
 
       auto parent_span = cb_create_parent_span(req, self);
 
-      std::promise<core::operations::management::analytics_link_create_response> promise;
-      auto f = promise.get_future();
-      cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-
-      auto resp = cb_wait_for_future(f);
+      auto resp = cb_await<core::operations::management::analytics_link_create_response>(
+        [&](auto complete) {
+          cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        },
+        cb_backend_detached_counter(self));
       cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
       if (resp.ctx.ec) {
@@ -695,13 +701,13 @@ cb_Backend_analytics_link_create(VALUE self, VALUE link, VALUE options, VALUE ob
 
       auto parent_span = cb_create_parent_span(req, self);
 
-      std::promise<core::operations::management::analytics_link_create_response> promise;
-      auto f = promise.get_future();
-      cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-
-      auto resp = cb_wait_for_future(f);
+      auto resp = cb_await<core::operations::management::analytics_link_create_response>(
+        [&](auto complete) {
+          cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        },
+        cb_backend_detached_counter(self));
       cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
       if (resp.ctx.ec) {
@@ -731,13 +737,13 @@ cb_Backend_analytics_link_create(VALUE self, VALUE link, VALUE options, VALUE ob
 
       auto parent_span = cb_create_parent_span(req, self);
 
-      std::promise<core::operations::management::analytics_link_create_response> promise;
-      auto f = promise.get_future();
-      cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-
-      auto resp = cb_wait_for_future(f);
+      auto resp = cb_await<core::operations::management::analytics_link_create_response>(
+        [&](auto complete) {
+          cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        },
+        cb_backend_detached_counter(self));
       cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
       if (resp.ctx.ec) {
@@ -791,13 +797,13 @@ cb_Backend_analytics_link_replace(VALUE self,
 
       auto parent_span = cb_create_parent_span(req, self);
 
-      std::promise<core::operations::management::analytics_link_replace_response> promise;
-      auto f = promise.get_future();
-      cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-
-      auto resp = cb_wait_for_future(f);
+      auto resp = cb_await<core::operations::management::analytics_link_replace_response>(
+        [&](auto complete) {
+          cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        },
+        cb_backend_detached_counter(self));
       cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
       if (resp.ctx.ec) {
@@ -827,13 +833,13 @@ cb_Backend_analytics_link_replace(VALUE self,
 
       auto parent_span = cb_create_parent_span(req, self);
 
-      std::promise<core::operations::management::analytics_link_replace_response> promise;
-      auto f = promise.get_future();
-      cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-
-      auto resp = cb_wait_for_future(f);
+      auto resp = cb_await<core::operations::management::analytics_link_replace_response>(
+        [&](auto complete) {
+          cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        },
+        cb_backend_detached_counter(self));
       cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
       if (resp.ctx.ec) {
@@ -863,13 +869,13 @@ cb_Backend_analytics_link_replace(VALUE self,
 
       auto parent_span = cb_create_parent_span(req, self);
 
-      std::promise<core::operations::management::analytics_link_replace_response> promise;
-      auto f = promise.get_future();
-      cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
-      });
-
-      auto resp = cb_wait_for_future(f);
+      auto resp = cb_await<core::operations::management::analytics_link_replace_response>(
+        [&](auto complete) {
+          cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
+          });
+        },
+        cb_backend_detached_counter(self));
       cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
       if (resp.ctx.ec) {
@@ -922,13 +928,13 @@ cb_Backend_analytics_link_drop(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::analytics_link_drop_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_link_drop_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
     if (resp.ctx.ec) {
@@ -974,12 +980,13 @@ cb_Backend_analytics_link_get_all(VALUE self, VALUE options, VALUE observability
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::analytics_link_get_all_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::analytics_link_get_all_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
 
     if (resp.ctx.ec) {
@@ -1168,12 +1175,13 @@ cb_Backend_document_analytics(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::analytics_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::analytics_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       if (!resp.meta.errors.empty()) {

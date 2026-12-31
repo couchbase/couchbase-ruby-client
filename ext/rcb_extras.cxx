@@ -30,7 +30,6 @@
 #include <snappy.h>
 #include <spdlog/fmt/bundled/core.h>
 
-#include <future>
 #include <string>
 
 #include <ruby.h>
@@ -58,12 +57,13 @@ cb_Backend_collections_manifest_get(VALUE self, VALUE bucket_name, VALUE timeout
     core::operations::management::collections_manifest_get_request req{ core::document_id{
       cb_string_new(bucket_name), "_default", "_default", "" } };
     cb_extract_timeout(req, timeout);
-    std::promise<core::operations::management::collections_manifest_get_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::collections_manifest_get_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     if (resp.ctx.ec()) {
       cb_throw_error(
         resp.ctx,
@@ -124,16 +124,15 @@ cb_Backend_dns_srv(VALUE self, VALUE hostname, VALUE service)
     if (tls) {
       service_name = "_couchbases";
     }
-    std::promise<core::io::dns::dns_srv_response> promise;
-    auto f = promise.get_future();
-    client.query_srv(host_name,
-                     service_name,
-                     core::io::dns::dns_config::system_config(),
-                     [promise = std::move(promise)](auto&& resp) mutable {
-                       promise.set_value(std::forward<decltype(resp)>(resp));
-                     });
-    ctx.run();
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::io::dns::dns_srv_response>([&](auto complete) {
+      client.query_srv(host_name,
+                       service_name,
+                       core::io::dns::dns_config::system_config(),
+                       [complete = std::move(complete)](auto&& resp) mutable {
+                         complete(std::forward<decltype(resp)>(resp));
+                       });
+      ctx.run();
+    });
     if (resp.ec) {
       cb_throw_error_code(resp.ec,
                           fmt::format("DNS SRV query failure for name \"{}\" (service: {})",
@@ -352,13 +351,14 @@ cb_Backend_cluster_enable_developer_preview(VALUE self)
 
   try {
     core::operations::management::cluster_developer_preview_enable_request req{};
-    std::promise<core::operations::management::cluster_developer_preview_enable_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-
-    if (auto resp = cb_wait_for_future(f); resp.ctx.ec) {
+    auto resp = cb_await<core::operations::management::cluster_developer_preview_enable_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
+    if (resp.ctx.ec) {
       cb_throw_error(resp.ctx, "unable to enable developer preview for this cluster");
     }
     CB_LOG_CRITICAL_RAW("Developer preview cannot be disabled once it is enabled. If you enter "

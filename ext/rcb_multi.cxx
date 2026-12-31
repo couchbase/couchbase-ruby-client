@@ -34,7 +34,8 @@
 #include <couchbase/cluster.hxx>
 #include <couchbase/upsert_options.hxx>
 
-#include <future>
+#include <memory>
+#include <vector>
 
 #include <ruby.h>
 
@@ -211,35 +212,44 @@ cb_Backend_document_get_multi(VALUE self, VALUE keys, VALUE options)
     cb_extract_array_of_ids(ids, keys);
 
     auto num_of_ids = ids.size();
-    std::vector<std::future<core::operations::get_response>> futures;
-    futures.reserve(num_of_ids);
+    auto detached_counter = cb_backend_detached_counter(self);
+    std::vector<std::shared_ptr<cb_completion_state<core::operations::get_response>>> states;
+    states.reserve(num_of_ids);
 
     for (auto& id : ids) {
       core::operations::get_request req{ std::move(id), {}, {}, {}, { retry_strategy } };
       if (timeout.count() > 0) {
         req.timeout = timeout;
       }
-      std::promise<core::operations::get_response> promise;
-      futures.emplace_back(promise.get_future());
-      cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-        promise.set_value(std::forward<decltype(resp)>(resp));
+      auto state = std::make_shared<cb_completion_state<core::operations::get_response>>();
+      states.push_back(state);
+      cb_completer<core::operations::get_response> complete{ std::move(state) };
+      cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+        complete(std::forward<decltype(resp)>(resp));
       });
     }
 
     VALUE res = rb_ary_new_capa(static_cast<long>(num_of_ids));
-    for (auto& future : futures) {
-      auto resp = future.get();
-      VALUE entry = rb_hash_new();
-      if (resp.ctx.ec()) {
-        rb_hash_aset(entry,
-                     rb_id2sym(rb_intern("error")),
-                     cb_map_error(resp.ctx, "unable to (multi)fetch document"));
+    for (std::size_t idx = 0; idx < states.size(); ++idx) {
+      try {
+        auto resp = cb_await_state(states[idx], detached_counter);
+        VALUE entry = rb_hash_new();
+        if (resp.ctx.ec()) {
+          rb_hash_aset(entry,
+                       rb_id2sym(rb_intern("error")),
+                       cb_map_error(resp.ctx, "unable to (multi)fetch document"));
+        }
+        rb_hash_aset(entry, rb_id2sym(rb_intern("id")), cb_str_new(resp.ctx.id()));
+        rb_hash_aset(entry, rb_id2sym(rb_intern("content")), cb_str_new(resp.value));
+        rb_hash_aset(entry, rb_id2sym(rb_intern("cas")), cb_cas_to_num(resp.cas));
+        rb_hash_aset(entry, rb_id2sym(rb_intern("flags")), UINT2NUM(resp.flags));
+        rb_ary_push(res, entry);
+      } catch (...) {
+        for (std::size_t rem = idx + 1; rem < states.size(); ++rem) {
+          states[rem]->detach(detached_counter);
+        }
+        throw;
       }
-      rb_hash_aset(entry, rb_id2sym(rb_intern("id")), cb_str_new(resp.ctx.id()));
-      rb_hash_aset(entry, rb_id2sym(rb_intern("content")), cb_str_new(resp.value));
-      rb_hash_aset(entry, rb_id2sym(rb_intern("cas")), cb_cas_to_num(resp.cas));
-      rb_hash_aset(entry, rb_id2sym(rb_intern("flags")), UINT2NUM(resp.flags));
-      rb_ary_push(res, entry);
     }
 
     return res;
@@ -273,8 +283,11 @@ cb_Backend_document_upsert_multi(VALUE self,
     auto retry_strategy = cb_extract_retry_strategy(options);
 
     auto num_of_tuples = tuples.size();
-    std::vector<std::pair<std::string, std::future<core::operations::upsert_response>>> futures;
-    futures.reserve(num_of_tuples);
+    auto detached_counter = cb_backend_detached_counter(self);
+    std::vector<std::pair<std::string,
+                          std::shared_ptr<cb_completion_state<core::operations::upsert_response>>>>
+      states;
+    states.reserve(num_of_tuples);
 
     for (auto& [id, content] : tuples) {
       core::operations::upsert_request req{
@@ -287,8 +300,9 @@ cb_Backend_document_upsert_multi(VALUE self,
       cb_extract_durability_level(req, options);
       cb_extract_preserve_expiry(req, options);
 
-      std::promise<core::operations::upsert_response> promise;
-      futures.emplace_back(id.key(), promise.get_future());
+      auto state = std::make_shared<cb_completion_state<core::operations::upsert_response>>();
+      states.emplace_back(id.key(), state);
+      cb_completer<core::operations::upsert_response> complete{ std::move(state) };
 
       if (const auto legacy_durability = extract_legacy_durability_constraints(options);
           legacy_durability.has_value()) {
@@ -298,30 +312,37 @@ cb_Backend_document_upsert_multi(VALUE self,
             legacy_durability.value().first,
             legacy_durability.value().second,
           },
-          [promise = std::move(promise)](auto&& resp) mutable {
-            promise.set_value(std::forward<decltype(resp)>(resp));
+          [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
           });
       } else {
-        cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
+        cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
         });
       }
     }
 
     VALUE res = rb_ary_new_capa(static_cast<long>(num_of_tuples));
-    for (auto& [id, f] : futures) {
-      auto resp = f.get();
-      VALUE entry;
-      if (resp.ctx.ec()) {
-        entry = rb_hash_new();
-        static const auto sym_error = rb_id2sym(rb_intern("error"));
-        rb_hash_aset(entry, sym_error, cb_map_error(resp.ctx, "unable (multi)upsert"));
-      } else {
-        entry = cb_create_mutation_result(resp);
+    for (std::size_t idx = 0; idx < states.size(); ++idx) {
+      try {
+        auto resp = cb_await_state(states[idx].second, detached_counter);
+        VALUE entry;
+        if (resp.ctx.ec()) {
+          entry = rb_hash_new();
+          static const auto sym_error = rb_id2sym(rb_intern("error"));
+          rb_hash_aset(entry, sym_error, cb_map_error(resp.ctx, "unable (multi)upsert"));
+        } else {
+          entry = cb_create_mutation_result(resp);
+        }
+        static const auto sym_id = rb_id2sym(rb_intern("id"));
+        rb_hash_aset(entry, sym_id, cb_str_new(states[idx].first));
+        rb_ary_push(res, entry);
+      } catch (...) {
+        for (std::size_t rem = idx + 1; rem < states.size(); ++rem) {
+          states[rem].second->detach(detached_counter);
+        }
+        throw;
       }
-      static const auto sym_id = rb_id2sym(rb_intern("id"));
-      rb_hash_aset(entry, sym_id, cb_str_new(id));
-      rb_ary_push(res, entry);
     }
     return res;
 
@@ -355,8 +376,11 @@ cb_Backend_document_remove_multi(VALUE self,
     auto retry_strategy = cb_extract_retry_strategy(options);
 
     auto num_of_tuples = tuples.size();
-    std::vector<std::pair<std::string, std::future<core::operations::remove_response>>> futures;
-    futures.reserve(num_of_tuples);
+    auto detached_counter = cb_backend_detached_counter(self);
+    std::vector<std::pair<std::string,
+                          std::shared_ptr<cb_completion_state<core::operations::remove_response>>>>
+      states;
+    states.reserve(num_of_tuples);
 
     for (const auto& [id, cas] : tuples) {
       core::operations::remove_request req{
@@ -366,8 +390,9 @@ cb_Backend_document_remove_multi(VALUE self,
       cb_extract_durability_level(req, options);
       req.cas = cas;
 
-      std::promise<core::operations::remove_response> promise;
-      futures.emplace_back(id.key(), promise.get_future());
+      auto state = std::make_shared<cb_completion_state<core::operations::remove_response>>();
+      states.emplace_back(id.key(), state);
+      cb_completer<core::operations::remove_response> complete{ std::move(state) };
 
       if (const auto legacy_durability = extract_legacy_durability_constraints(options);
           legacy_durability.has_value()) {
@@ -377,30 +402,37 @@ cb_Backend_document_remove_multi(VALUE self,
             legacy_durability.value().first,
             legacy_durability.value().second,
           },
-          [promise = std::move(promise)](auto&& resp) mutable {
-            promise.set_value(std::forward<decltype(resp)>(resp));
+          [complete = std::move(complete)](auto&& resp) mutable {
+            complete(std::forward<decltype(resp)>(resp));
           });
       } else {
-        cluster.execute(std::move(req), [promise = std::move(promise)](auto&& resp) mutable {
-          promise.set_value(std::forward<decltype(resp)>(resp));
+        cluster.execute(std::move(req), [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
         });
       }
     }
 
     VALUE res = rb_ary_new_capa(static_cast<long>(num_of_tuples));
-    for (auto& [id, f] : futures) {
-      auto resp = f.get();
-      VALUE entry;
-      if (resp.ctx.ec()) {
-        entry = rb_hash_new();
-        static const auto sym_error = rb_id2sym(rb_intern("error"));
-        rb_hash_aset(entry, sym_error, cb_map_error(resp.ctx, "unable (multi)remove"));
-      } else {
-        entry = cb_create_mutation_result(resp);
+    for (std::size_t idx = 0; idx < states.size(); ++idx) {
+      try {
+        auto resp = cb_await_state(states[idx].second, detached_counter);
+        VALUE entry;
+        if (resp.ctx.ec()) {
+          entry = rb_hash_new();
+          static const auto sym_error = rb_id2sym(rb_intern("error"));
+          rb_hash_aset(entry, sym_error, cb_map_error(resp.ctx, "unable (multi)remove"));
+        } else {
+          entry = cb_create_mutation_result(resp);
+        }
+        static const auto sym_id = rb_id2sym(rb_intern("id"));
+        rb_hash_aset(entry, sym_id, cb_str_new(states[idx].first));
+        rb_ary_push(res, entry);
+      } catch (...) {
+        for (std::size_t rem = idx + 1; rem < states.size(); ++rem) {
+          states[rem].second->detach(detached_counter);
+        }
+        throw;
       }
-      static const auto sym_id = rb_id2sym(rb_intern("id"));
-      rb_hash_aset(entry, sym_id, cb_str_new(id));
-      rb_ary_push(res, entry);
     }
     return res;
 

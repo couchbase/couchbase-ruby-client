@@ -31,7 +31,6 @@
 #include <spdlog/fmt/bundled/core.h>
 #include <spdlog/fmt/bundled/ranges.h>
 
-#include <future>
 #include <memory>
 
 #include <ruby.h>
@@ -69,13 +68,14 @@ cb_Backend_role_get_all(VALUE self, VALUE timeout, VALUE observability_handler)
   try {
     core::operations::management::role_get_all_request req{};
     cb_extract_timeout(req, timeout);
-    std::promise<core::operations::management::role_get_all_response> promise;
     auto parent_span = cb_create_parent_span(req, self);
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::role_get_all_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& r) mutable {
+          complete(std::forward<decltype(r)>(r));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx, "unable to fetch roles");
@@ -191,12 +191,13 @@ cb_Backend_user_get_all(VALUE self, VALUE domain, VALUE timeout, VALUE observabi
                            cb_sprintf("unsupported authentication domain: %+" PRIsVALUE, domain));
     }
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::user_get_all_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::user_get_all_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx, "unable to fetch users");
@@ -241,12 +242,13 @@ cb_Backend_user_get(VALUE self,
     }
     req.username = cb_string_new(username);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::user_get_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::user_get_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx, fmt::format(R"(unable to fetch user "{}")", req.username));
@@ -287,12 +289,13 @@ cb_Backend_user_drop(VALUE self,
     }
     req.username = cb_string_new(username);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::user_drop_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::user_drop_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx, fmt::format(R"(unable to fetch user "{}")", req.username));
@@ -381,13 +384,13 @@ cb_Backend_user_upsert(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::user_upsert_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::user_upsert_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx,
@@ -419,12 +422,13 @@ cb_Backend_change_password(VALUE self,
     cb_extract_timeout(req, timeout);
     req.newPassword = cb_string_new(new_password);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::change_password_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::change_password_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx, "unable to change password");
@@ -477,12 +481,13 @@ cb_Backend_group_get_all(VALUE self, VALUE timeout, VALUE observability_handler)
     core::operations::management::group_get_all_request req{};
     cb_extract_timeout(req, timeout);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::group_get_all_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::group_get_all_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx, "unable to fetch groups");
@@ -514,12 +519,13 @@ cb_Backend_group_get(VALUE self, VALUE name, VALUE timeout, VALUE observability_
     cb_extract_timeout(req, timeout);
     req.name = cb_string_new(name);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::group_get_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::group_get_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx, fmt::format(R"(unable to fetch group "{}")", req.name));
@@ -547,13 +553,13 @@ cb_Backend_group_drop(VALUE self, VALUE name, VALUE timeout, VALUE observability
     cb_extract_timeout(req, timeout);
     req.name = cb_string_new(name);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::group_drop_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::group_drop_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx, fmt::format(R"(unable to drop group "{}")", req.name));
@@ -619,12 +625,13 @@ cb_Backend_group_upsert(VALUE self, VALUE group, VALUE timeout, VALUE observabil
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::management::group_upsert_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::group_upsert_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx,

@@ -298,6 +298,7 @@ module Couchbase
     # @return [void]
     def disconnect
       @backend.close
+    ensure
       @observability.close
     end
 
@@ -359,7 +360,10 @@ module Couchbase
 
     # Waits until the cluster reaches the desired state, actively pinging its services
     #
-    # +Thread#raise+ does not interrupt the wait. It ends on success, on +timeout+, or when the cluster is disconnected.
+    # Without an active +Fiber::Scheduler+, +Thread#raise+ does not interrupt the wait; it ends on success, on
+    # +timeout+, or when the cluster is disconnected. Inside a non-blocking fiber under a +Fiber::Scheduler+, fiber
+    # interrupts (+Timeout.timeout+, +Fiber#raise+) unwind the wait immediately while the underlying ping finishes
+    # asynchronously at its +timeout+. Prefer +timeout+ over Ruby-level +Timeout.timeout+.
     #
     # @param [Integer, #in_milliseconds] timeout the maximum time to wait
     # @param [Options::WaitUntilReady] options
@@ -472,7 +476,13 @@ module Couchbase
                   end
       end
 
-      @backend.open(connection_string, credentials, open_options)
+      opened = false
+      begin
+        @backend.open(connection_string, credentials, open_options)
+        opened = true
+      ensure
+        @observability.close unless opened
+      end
     end
 
     # @api private

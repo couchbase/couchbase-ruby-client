@@ -26,8 +26,6 @@
 #include <core/utils/url_codec.hxx>
 #undef COUCHBASE_CXX_CLIENT_IGNORE_CORE_DEPRECATIONS
 
-#include <future>
-
 #include <ruby.h>
 
 #include "rcb_backend.hxx"
@@ -66,12 +64,13 @@ cb_Backend_view_index_get_all(VALUE self,
     req.ns = ns;
     cb_extract_timeout(req, timeout);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::view_index_get_all_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::view_index_get_all_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx, "unable to get list of the design documents");
@@ -144,12 +143,13 @@ cb_Backend_view_index_get(VALUE self,
     req.ns = ns;
     cb_extract_timeout(req, timeout);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::view_index_get_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::view_index_get_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx,
@@ -222,13 +222,13 @@ cb_Backend_view_index_drop(VALUE self,
     req.ns = ns;
     cb_extract_timeout(req, timeout);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::view_index_drop_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::view_index_drop_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx,
@@ -300,13 +300,13 @@ cb_Backend_view_index_upsert(VALUE self,
 
     cb_extract_timeout(req, timeout);
     auto parent_span = cb_create_parent_span(req, self);
-    std::promise<core::operations::management::view_index_upsert_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::management::view_index_upsert_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       cb_throw_error(resp.ctx,
@@ -447,12 +447,13 @@ cb_Backend_document_view(VALUE self,
 
     auto parent_span = cb_create_parent_span(req, self);
 
-    std::promise<core::operations::document_view_response> promise;
-    auto f = promise.get_future();
-    cluster.execute(req, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::operations::document_view_response>(
+      [&](auto complete) {
+        cluster.execute(req, [complete = std::move(complete)](auto&& resp) mutable {
+          complete(std::forward<decltype(resp)>(resp));
+        });
+      },
+      cb_backend_detached_counter(self));
     cb_add_core_spans(observability_handler, std::move(parent_span), resp.ctx.retry_attempts);
     if (resp.ctx.ec) {
       if (resp.error) {

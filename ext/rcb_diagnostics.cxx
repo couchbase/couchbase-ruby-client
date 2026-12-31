@@ -22,7 +22,6 @@
 
 #include <spdlog/fmt/bundled/core.h>
 
-#include <future>
 #include <optional>
 
 #include <ruby.h>
@@ -78,12 +77,13 @@ cb_Backend_diagnostics(VALUE self, VALUE report_id)
     if (!NIL_P(report_id)) {
       id.emplace(cb_string_new(report_id));
     }
-    std::promise<core::diag::diagnostics_result> promise;
-    auto f = promise.get_future();
-    cluster.diagnostics(id, [promise = std::move(promise)](auto&& resp) mutable {
-      promise.set_value(std::forward<decltype(resp)>(resp));
-    });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::diag::diagnostics_result>(
+      [&](auto complete) {
+        cluster.diagnostics(id, [complete = std::move(complete)](auto&& r) mutable {
+          complete(std::forward<decltype(r)>(r));
+        });
+      },
+      cb_backend_detached_counter(self));
 
     VALUE res = rb_hash_new();
     rb_hash_aset(res, rb_id2sym(rb_intern("id")), cb_str_new(resp.id));
@@ -194,16 +194,17 @@ cb_Backend_ping(VALUE self, VALUE bucket, VALUE options)
     std::optional<std::chrono::milliseconds> timeout{};
     cb_extract_timeout(timeout, options);
 
-    std::promise<core::diag::ping_result> promise;
-    auto f = promise.get_future();
-    cluster.ping(report_id,
-                 bucket_name,
-                 selected_services,
-                 timeout,
-                 [promise = std::move(promise)](auto&& resp) mutable {
-                   promise.set_value(std::forward<decltype(resp)>(resp));
-                 });
-    auto resp = cb_wait_for_future(f);
+    auto resp = cb_await<core::diag::ping_result>(
+      [&](auto complete) {
+        cluster.ping(report_id,
+                     bucket_name,
+                     selected_services,
+                     timeout,
+                     [complete = std::move(complete)](auto&& r) mutable {
+                       complete(std::forward<decltype(r)>(r));
+                     });
+      },
+      cb_backend_detached_counter(self));
 
     VALUE res = rb_hash_new();
     rb_hash_aset(res, rb_id2sym(rb_intern("id")), cb_str_new(resp.id));
@@ -327,11 +328,25 @@ cb_Backend_wait_until_ready(VALUE self, VALUE bucket, VALUE timeout, VALUE optio
     auto cluster = cb_backend_to_public_api_cluster(self);
     couchbase::error err{};
     if (NIL_P(bucket)) {
-      auto f = cluster.wait_until_ready(wait_timeout, wait_options);
-      err = cb_wait_for_future(f);
+      err = cb_await<couchbase::error>(
+        [&](auto complete) {
+          cluster.wait_until_ready(
+            wait_timeout, wait_options, [complete = std::move(complete)](couchbase::error e) {
+              complete(std::move(e));
+            });
+        },
+        cb_backend_detached_counter(self));
     } else {
-      auto f = cluster.bucket(cb_string_new(bucket)).wait_until_ready(wait_timeout, wait_options);
-      err = cb_wait_for_future(f);
+      auto bucket_name = cb_string_new(bucket);
+      err = cb_await<couchbase::error>(
+        [&](auto complete) {
+          cluster.bucket(bucket_name)
+            .wait_until_ready(
+              wait_timeout, wait_options, [complete = std::move(complete)](couchbase::error e) {
+                complete(std::move(e));
+              });
+        },
+        cb_backend_detached_counter(self));
     }
     if (err) {
       cb_throw_error(err, "unable to wait until ready");

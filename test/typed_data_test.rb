@@ -26,8 +26,9 @@ module Couchbase
       chat_state = backend.conversational_query_attach_chat({chat_id: "test"}, nil)
       histogram = Utils::HdrHistogramC.new(1, 1000, 2)
       scan_result = CoreScanResult.new
+      scheduler_hub = Backend::SchedulerHub.new
 
-      objects = [backend, chat_state, histogram, scan_result]
+      objects = [backend, chat_state, histogram, scan_result, scheduler_hub]
 
       objects.each do |obj|
         dump = JSON.parse(ObjectSpace.dump(obj))
