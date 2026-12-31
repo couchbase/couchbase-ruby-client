@@ -39,18 +39,15 @@ end
 
 group :development do
   gem "activesupport", "~> 8.1"
-  gem "drb"
   gem "faker"
   gem "flay"
   gem "flog"
   gem "gem-compiler"
   gem "heckle"
   gem "irb"
-  # TODO(SA): review https://minite.st/docs/History_rdoc.html#label-6.0.0+-2F+2025-12-17
   gem "minitest", "~> 6.0"
   gem "minitest-mock"
   gem "minitest-reporters"
-  gem "mutex_m"
   gem "rack"
   gem "reek"
   gem "rubocop", require: false
