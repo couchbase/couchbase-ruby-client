@@ -117,7 +117,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'
@@ -268,10 +267,6 @@ jobs:
           sparse-checkout: bin/jenkins
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: pkg/binary/3.2
-          name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-linux-musl-3.2
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
           path: pkg/binary/3.3
           name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-linux-musl-3.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -312,7 +307,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'
@@ -440,10 +434,6 @@ jobs:
           sparse-checkout: bin/jenkins
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: pkg/binary/3.2
-          name: couchbase-${{ needs.source.outputs.gem_version }}-aarch64-linux-musl-3.2
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
           path: pkg/binary/3.3
           name: couchbase-${{ needs.source.outputs.gem_version }}-aarch64-linux-musl-3.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -482,7 +472,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'
@@ -562,10 +551,6 @@ jobs:
           sparse-checkout: bin/jenkins
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: pkg/binary/3.2
-          name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-linux-3.2
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
           path: pkg/binary/3.3
           name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-linux-3.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -597,7 +582,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'
@@ -677,10 +661,6 @@ jobs:
           sparse-checkout: bin/jenkins
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: pkg/binary/3.2
-          name: couchbase-${{ needs.source.outputs.gem_version }}-aarch64-linux-3.2
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
           path: pkg/binary/3.3
           name: couchbase-${{ needs.source.outputs.gem_version }}-aarch64-linux-3.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -712,7 +692,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'
@@ -794,10 +773,6 @@ jobs:
           sparse-checkout: bin/jenkins
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: pkg/binary/3.2
-          name: couchbase-${{ needs.source.outputs.gem_version }}-arm64-darwin-3.2
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
           path: pkg/binary/3.3
           name: couchbase-${{ needs.source.outputs.gem_version }}-arm64-darwin-3.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -829,7 +804,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'
@@ -909,10 +883,6 @@ jobs:
           sparse-checkout: bin/jenkins
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: pkg/binary/3.2
-          name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-darwin-3.2
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
           path: pkg/binary/3.3
           name: couchbase-${{ needs.source.outputs.gem_version }}-x86_64-darwin-3.3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -947,7 +917,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'
@@ -1035,7 +1004,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'
@@ -1128,7 +1096,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'
@@ -1436,7 +1403,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'
@@ -1513,7 +1479,6 @@ jobs:
       fail-fast: false
       matrix:
         ruby:
-          - '3.2'
           - '3.3'
           - '3.4'
           - '4.0'

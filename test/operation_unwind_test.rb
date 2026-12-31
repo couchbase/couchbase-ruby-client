@@ -77,8 +77,8 @@ module Couchbase
       @cas = @collection.upsert(@doc_id, @content, Options::Upsert.new(transcoder: @transcoder)).cas
       @get_options = Options::Get.new(transcoder: @transcoder)
       @entered = 0
-      # The timeout library bundled with Ruby 3.2 starts its watcher thread on first use, and the
-      # thread inherits the caller's interrupt mask (ruby/timeout#41). Started under
+      # timeout < 0.6.0 (bundled with Ruby 3.3 and 3.4) starts its watcher thread on first use,
+      # and the thread inherits the caller's interrupt mask (ruby/timeout#41). Started under
       # Object => :never, the watcher cannot be killed, and the process never exits.
       Timeout.timeout(1) { nil }
     end

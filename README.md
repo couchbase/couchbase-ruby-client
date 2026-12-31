@@ -19,7 +19,7 @@ Please attach version information to the ticket/post. To obtain this information
 
 ## Installation
 
-The library has been tested with MRI 3.2, 3.3, 3.4 and 4.0. Supported platforms are Linux, macOS, and Windows.
+The library has been tested with MRI 3.3, 3.4 and 4.0. Supported platforms are Linux, macOS, and Windows.
 
 Add this line to your application's Gemfile:
 
