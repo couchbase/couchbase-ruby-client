@@ -44,18 +44,16 @@ namespace couchbase::ruby
 {
 namespace
 {
+VALUE cb_backend_class{ Qnil };
+ID id_logger_shim{ 0 };
+
 template<typename Mutex>
 class ruby_logger_sink : public spdlog::sinks::base_sink<Mutex>
 {
 public:
-  explicit ruby_logger_sink(VALUE ruby_logger)
-    : ruby_logger_{ ruby_logger }
-  {
-  }
-
   // Returns the rb_protect state of the failed write, or zero. The caller jumps with it once its
   // own C++ objects are destroyed.
-  int flush_deferred_messages()
+  int flush_deferred_messages(VALUE logger = Qundef)
   {
     int state = 0;
     {
@@ -67,9 +65,12 @@ public:
         std::lock_guard<Mutex> lock(spdlog::sinks::base_sink<Mutex>::mutex_);
         std::swap(messages, deferred_messages_);
       }
-      // install_logger_shim may replace @__logger_shim while the logger runs, which drops the last
-      // reference to it.
-      VALUE logger = ruby_logger_;
+      if (messages.empty()) {
+        return 0;
+      }
+      if (logger == Qundef) {
+        logger = rb_ivar_get(cb_backend_class, id_logger_shim);
+      }
       while (state == 0 && !messages.empty()) {
         state = write_message(logger, messages.front());
         // A message is retried once. An interrupt may land before its callback wrote it, and a
@@ -80,6 +81,8 @@ public:
           messages.front().failed = true;
         }
       }
+      // Keep logger live and pinned on the C stack across writes, including when
+      // install_logger_shim replaces @__logger_shim or GC.compact runs inside the callback.
       RB_GC_GUARD(logger);
       // After a failed write the unwritten messages go back to the front of the queue, ahead of
       // those logged meanwhile. The caller's jump is not
@@ -221,7 +224,6 @@ private:
     return state;
   }
 
-  VALUE ruby_logger_{ Qnil };
   std::deque<log_message_for_ruby> deferred_messages_{};
 };
 
@@ -307,9 +309,9 @@ cb_Backend_get_log_level(VALUE /* self */)
 // one, its unwritten messages move to the front of the current sink's queue, because a replaced
 // sink is never flushed again.
 int
-flush_sink(const ruby_logger_sink_ptr& sink)
+flush_sink(const ruby_logger_sink_ptr& sink, VALUE logger = Qundef)
 {
-  int state = sink->flush_deferred_messages();
+  int state = sink->flush_deferred_messages(logger);
   if (state != 0 && cb_global_sink && cb_global_sink != sink) {
     cb_global_sink->take_deferred_messages(*sink);
   }
@@ -317,10 +319,10 @@ flush_sink(const ruby_logger_sink_ptr& sink)
 }
 
 void
-install_logger_sink(VALUE self, VALUE logger, VALUE log_level)
+install_logger_sink(VALUE logger, VALUE log_level)
 {
   cb_global_sink.reset();
-  rb_iv_set(self, "@__logger_shim", logger);
+  rb_ivar_set(cb_backend_class, id_logger_shim, logger);
   cb_logger_detached = NIL_P(logger);
   if (cb_logger_detached) {
     return;
@@ -339,29 +341,32 @@ install_logger_sink(VALUE self, VALUE logger, VALUE log_level)
   } else if (type == rb_intern("critical")) {
     level = core::logger::level::critical;
   } else {
-    rb_iv_set(self, "@__logger_shim", Qnil);
+    rb_ivar_set(cb_backend_class, id_logger_shim, Qnil);
     return;
   }
 
-  cb_global_sink = std::make_shared<ruby_logger_sink<std::mutex>>(logger);
+  cb_global_sink = std::make_shared<ruby_logger_sink<std::mutex>>();
   cb_global_sink_level = level;
   create_sink_logger();
 }
 
 VALUE
-cb_Backend_install_logger_shim(VALUE self, VALUE logger, VALUE log_level)
+cb_Backend_install_logger_shim(VALUE /* self */, VALUE logger, VALUE log_level)
 {
   if (!NIL_P(logger)) {
     cb_check_type(log_level, T_SYMBOL);
   }
-  VALUE old_logger = rb_iv_get(self, "@__logger_shim");
+  cb_protect([] {
+    rb_check_frozen(cb_backend_class);
+  });
+  VALUE old_logger = rb_ivar_get(cb_backend_class, id_logger_shim);
   // The new sink is installed before the old one is flushed, so a failed flush leaves the new
   // logger in place and hands it the old sink's unwritten messages. Without a new logger they
   // have no destination.
   auto old_sink = cb_global_sink;
   core::logger::reset();
-  install_logger_sink(self, logger, log_level);
-  int state = old_sink ? flush_sink(old_sink) : 0;
+  install_logger_sink(logger, log_level);
+  int state = old_sink ? flush_sink(old_sink, old_logger) : 0;
   RB_GC_GUARD(old_logger);
   if (state != 0) {
     throw ruby_jump(state);
@@ -480,6 +485,8 @@ shutdown_logger(ruby_vm_t* /* vm */)
 void
 init_logger_methods(VALUE cBackend)
 {
+  cb_backend_class = cBackend;
+  id_logger_shim = rb_intern("@__logger_shim");
   // A failed flush leaves messages queued. At exit, flush again after a failure that is an
   // ordinary exception; a message is consumed after its second failure, so the loop ends. A signal,
   // exit, throw or thread kill stops the loop and is re-raised for the end-proc runner.
