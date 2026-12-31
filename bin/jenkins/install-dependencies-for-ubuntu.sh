@@ -45,8 +45,6 @@ ${SUDO} apt-get install -y \
     ninja-build \
     xz-utils \
 
-# NOTE: Ubuntu 22+ removed OpenSSL 1.1 compatibility,
-#       so Ruby 3.0.x will not work without extra patches
 export SUPPORTED_RUBY_VERSIONS="3.3 3.4 4.0 4.1"
 
 rm -rf ${HOME}/.rubies

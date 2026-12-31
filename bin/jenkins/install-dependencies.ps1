@@ -57,7 +57,7 @@ if (Test-Path "${installPath}\bin\cmake.exe") {
     Write-Host "--- Installed CMake version (${installPath}):" (& "${installPath}\bin\cmake.exe" --version)
 }
 
-$rubyVersions = "3.3.0", "3.2.2", "3.1.4", "3.0.6"
+$rubyVersions = "4.1.0", "4.0.10", "3.4.13", "3.3.14"
 
 foreach ($rubyVersion in $rubyVersions) {
     $majorMinorVersion = $rubyVersion -replace '(\d+)\.(\d+)\.(\d+)', '$1$2'

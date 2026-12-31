@@ -53,6 +53,5 @@ then
     # ensure the builder will not pick up anything globally
     rm -rf ${HOME}/.gem/ruby
 fi
-# NOTE: Exclude Ruby 3.0 to avoid openssl@1.1
 export SUPPORTED_RUBY_VERSIONS="3.3 3.4 4.0 4.1"
 exec ${PROJECT_ROOT}/bin/jenkins/install-rubies.sh
