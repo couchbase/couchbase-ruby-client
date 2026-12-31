@@ -22,7 +22,7 @@ git config --global core.longpaths true
 $projectRoot = Resolve-Path -Path "$PSScriptRoot\..\.."
 Write-Host "--- Project root: ${projectRoot}"
 
-$rubyVersions = "3.3.0", "3.2.2", "3.1.4", "3.0.6"
+$rubyVersions = "4.1.0", "4.0.10", "3.4.13", "3.3.14"
 $defaultRubyVersion = $rubyVersions[0]
 
 $originalPath = $env:PATH
