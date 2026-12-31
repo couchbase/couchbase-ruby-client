@@ -17,6 +17,8 @@
 require_relative "test_helper"
 
 require "English"
+require "open3"
+require "rbconfig"
 require "timeout"
 
 # Regression tests for RCBC-568: a logger callback that raises an exception which is not a StandardError
@@ -442,5 +444,177 @@ class LoggerTest < Minitest::Test
       kind, value = line.split(" ", 2)
       kind == "mark" ? [:mark, value.strip] : [kind.to_sym, Float(value)]
     end
+  end
+end
+
+class LoggerCompactionTest < Minitest::Test
+  def test_flush_after_gc_compaction_delivers_messages
+    skip("GC compaction is unavailable") unless GC.respond_to?(:verify_compaction_references)
+
+    run_compaction_script(<<~RUBY)
+      io = StringIO.new
+      addr_before = on_clean_stack do
+        install_logger_and_address(Logger.new(io), level: :trace)
+      end
+
+      GC.verify_compaction_references(expand_heap: true, toward: :empty)
+      addr_after = logger_shim_address
+      raise "Expected GC compaction to relocate @__logger_shim (\#{addr_before})" if addr_before == addr_after
+
+      trigger_core_logs
+      raise "Expected flushed log output after compaction" if io.string.empty?
+    RUBY
+  end
+
+  def test_install_logger_shim_after_gc_compaction_flushes_previous_sink
+    skip("GC compaction is unavailable") unless GC.respond_to?(:verify_compaction_references)
+
+    run_compaction_script(<<~RUBY)
+      received = []
+      addr_before = on_clean_stack do
+        addr = install_logger_and_address(received, adapter_class: ThrowOnceAdapter, level: :trace)
+        result = catch(:stop_flush) { trigger_core_logs }
+        raise "Expected :stop_flush to fire, got \#{result.inspect}" unless result == :stopped
+
+        addr
+      end
+
+      GC.verify_compaction_references(expand_heap: true, toward: :empty)
+      addr_after = logger_shim_address
+      raise "Expected GC compaction to relocate @__logger_shim (\#{addr_before})" if addr_before == addr_after
+
+      Couchbase.set_logger(Logger.new(StringIO.new), level: :info)
+      raise "Expected previous sink to flush messages on replacement" if received.empty?
+    RUBY
+  end
+
+  def test_detach_logger_after_gc_compaction_flushes_previous_sink
+    skip("GC compaction is unavailable") unless GC.respond_to?(:verify_compaction_references)
+
+    run_compaction_script(<<~RUBY)
+      received = []
+      addr_before = on_clean_stack do
+        addr = install_logger_and_address(received, adapter_class: ThrowOnceAdapter, level: :trace)
+        result = catch(:stop_flush) { trigger_core_logs }
+        raise "Expected :stop_flush to fire, got \#{result.inspect}" unless result == :stopped
+
+        addr
+      end
+
+      GC.verify_compaction_references(expand_heap: true, toward: :empty)
+      addr_after = logger_shim_address
+      raise "Expected GC compaction to relocate @__logger_shim (\#{addr_before})" if addr_before == addr_after
+
+      Couchbase.set_logger(nil)
+      raise "Expected previous sink to flush messages on detach" if received.empty?
+    RUBY
+  end
+
+  def test_gc_compact_inside_logger_callback_delivers_remaining_messages
+    skip("GC.compact is unavailable") unless GC.respond_to?(:compact)
+
+    run_compaction_script(<<~RUBY)
+      class CompactingAdapter
+        def initialize(received, **)
+          @received = received
+          @compacted = false
+        end
+
+        def log(_level, _thread_id, _seconds, _nanoseconds, message, *)
+          unless @compacted
+            @compacted = true
+            Couchbase.set_logger(nil)
+            GC.compact
+          end
+          @received << message
+        end
+      end
+
+      received = []
+      Couchbase.set_logger(received, adapter_class: CompactingAdapter, level: :trace)
+      trigger_core_logs
+      raise "Expected multiple messages across callback compaction, got \#{received.size}" unless received.size > 1
+    RUBY
+  end
+
+  def test_set_logger_on_frozen_backend
+    run_compaction_script(<<~RUBY)
+      io = StringIO.new
+      Couchbase.set_logger(Logger.new(io), level: :trace)
+      Couchbase::Backend.freeze
+
+      raised = false
+      begin
+        Couchbase.set_logger(Logger.new(StringIO.new), level: :info)
+      rescue FrozenError
+        raised = true
+      end
+      raise "Expected FrozenError when setting logger on frozen Backend" unless raised
+
+      trigger_core_logs
+      raise "Expected existing logger to keep receiving logs after failed set_logger" if io.string.empty?
+    RUBY
+  end
+
+  private
+
+  def run_compaction_script(body)
+    script = <<~RUBY
+      require "couchbase"
+      require "json"
+      require "logger"
+      require "objspace"
+      require "stringio"
+
+      class ThrowOnceAdapter
+        def initialize(received, **)
+          @received = received
+          @threw = false
+        end
+
+        def log(_level, _thread_id, _seconds, _nanoseconds, message, *)
+          unless @threw
+            @threw = true
+            throw :stop_flush, :stopped
+          end
+          @received << message
+        end
+      end
+
+      def on_clean_stack(&block)
+        Thread.new(&block).value
+      end
+
+      def logger_shim_address
+        JSON.parse(ObjectSpace.dump(Couchbase::Backend.instance_variable_get(:@__logger_shim))).fetch("address")
+      end
+
+      def install_logger_and_address(logger, adapter_class: nil, level: :trace)
+        Couchbase.set_logger(logger, adapter_class: adapter_class, level: level)
+        logger_shim_address
+      end
+
+      def trigger_core_logs
+        opts = Couchbase::Options::Cluster.new
+        opts.authenticate("u", "p")
+        opts.bootstrap_timeout = 50
+        opts.connect_timeout = 50
+        Couchbase::Cluster.connect("couchbase://127.0.0.1:1", opts)
+      rescue Couchbase::Error::CouchbaseError
+        nil
+      end
+
+      #{body}
+    RUBY
+    clean_env = {
+      "COUCHBASE_BACKEND_DONT_WRITE_TO_STDERR" => nil,
+      "COUCHBASE_BACKEND_DONT_USE_BUILTIN_LOGGER" => nil,
+      "COUCHBASE_BACKEND_LOG_PATH" => nil,
+      "COUCHBASE_BACKEND_LOG_LEVEL" => nil,
+    }
+    lib = File.expand_path("../lib", __dir__)
+    stdout, stderr, status = Open3.capture3(clean_env, RbConfig.ruby, "-I", lib, "-e", script)
+
+    assert_predicate status, :success?, "stdout:\n#{stdout}\nstderr:\n#{stderr}"
   end
 end
